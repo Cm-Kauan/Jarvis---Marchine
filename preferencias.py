@@ -1,0 +1,42 @@
+"""Preferências do usuário e pastas do assistente. Ficam só neste computador."""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+from pathlib import Path
+
+DADOS = Path(os.environ["LOCALAPPDATA"]) / "AssistenteVoz"
+ARQUIVO = DADOS / "preferencias.json"
+
+PADRAO = {
+    "voz": "pf_dora", "velocidade": 1.0, "tom": 1.0,
+    "ouvir_nome": True, "ouvir_palmas": True, "sensibilidade_nome": 65, "palmas": {},
+    "cidade": "", "cor": "azul",
+    "internet": True, "arquivos": True, "computador": True, "modelo_pronto": True,
+}
+_trava = threading.Lock()
+
+
+def pasta_modelos() -> Path:
+    """JARVIS_MODELOS, senão D:\\OpenJarvis se existir, senão a pasta de dados."""
+    if escolhida := os.environ.get("JARVIS_MODELOS"):
+        return Path(escolhida)
+    no_d = Path(r"D:\OpenJarvis")
+    return no_d if no_d.exists() else DADOS / "modelos"
+
+
+def ler() -> dict:
+    try:
+        return PADRAO | json.loads(ARQUIVO.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return dict(PADRAO)
+
+
+def guardar(**novas) -> None:
+    with _trava:
+        DADOS.mkdir(exist_ok=True)
+        temporario = ARQUIVO.with_suffix(".tmp")
+        temporario.write_text(json.dumps(ler() | novas, ensure_ascii=False, indent=1), encoding="utf-8")
+        temporario.replace(ARQUIVO)

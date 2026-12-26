@@ -1,0 +1,13 @@
+# bibliotecas e modelos: baixe com as instruções do README
+libs/
+modelos/
+*.onnx
+*.pt
+*.pth
+__pycache__/
+*.pyc
+# dados pessoais
+preferencias.json
+registro.txt
+*.lnk
+.env

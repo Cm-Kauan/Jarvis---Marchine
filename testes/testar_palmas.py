@@ -1,4 +1,5 @@
 """Testes com sons sintéticos; não usa o microfone."""
+import apoio  # noqa: F401
 import numpy as np
 from palmas import BLOCO, TAXA, DetectorPalmas
 

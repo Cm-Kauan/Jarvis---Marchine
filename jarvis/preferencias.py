@@ -15,6 +15,9 @@ PADRAO = {
     "ouvir_nome": True, "ouvir_palmas": True, "sensibilidade_nome": 65, "palmas": {},
     "cidade": "", "cor": "azul",
     "internet": True, "arquivos": True, "computador": True, "modelo_pronto": True,
+    "memoria": True, "cofre": "",  # vazio = Documentos\\Jarvis
+    "mistura": {"pf_dora": 50, "pm_alex": 50, "pm_santa": 0},
+    "falar_digitado": False, "apresentado": False,
 }
 _trava = threading.Lock()
 
@@ -36,7 +39,7 @@ def ler() -> dict:
 
 def guardar(**novas) -> None:
     with _trava:
-        DADOS.mkdir(exist_ok=True)
+        DADOS.mkdir(parents=True, exist_ok=True)
         temporario = ARQUIVO.with_suffix(".tmp")
         temporario.write_text(json.dumps(ler() | novas, ensure_ascii=False, indent=1), encoding="utf-8")
         temporario.replace(ARQUIVO)

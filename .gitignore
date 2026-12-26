@@ -1,5 +1,6 @@
 # bibliotecas e modelos: baixe com as instruções do README
 libs/
+Jarvis.exe
 modelos/
 *.onnx
 *.pt

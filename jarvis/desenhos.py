@@ -177,6 +177,36 @@ def engrenagem(p, t, n, cor):
     p.drawEllipse(QPointF(0, 0), 5, 5)
 
 
+def memoria(p, t, n, cor):
+    """Notas ligadas, como o grafo do Obsidian."""
+    pontos = [QPointF(r * math.cos(a + t * 0.5), r * math.sin(a + t * 0.5)) for r, a in
+              ((0, 0), (12, 0.3), (10, 1.7), (12.5, 2.9), (10.5, 4.1), (12, 5.3))]
+    _caneta(p, _clara(BRANCO, 0.4), 1.4)
+    for a, b in ((0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (1, 2), (3, 4)):
+        p.drawLine(pontos[a], pontos[b])
+    for i, ponto in enumerate(pontos):
+        _cheio(p, cor if i == 0 or int(t * 4) % 5 == i - 1 else BRANCO)
+        r = 4.4 if i == 0 else 2.6
+        p.drawEllipse(ponto, r, r)
+
+
+def teclado(p, t, n, cor):
+    _caneta(p, cor, 1.8)
+    p.drawRoundedRect(QRectF(-13, -8, 26, 16), 3.5, 3.5)
+    _cheio(p, cor)
+    for y in (-3.4, 0.4):
+        for i in range(4):
+            p.drawEllipse(QPointF(-7.5 + i * 5, y), 1.2, 1.2)
+    p.drawRoundedRect(QRectF(-5, 3.4, 10, 1.9), 0.9, 0.9)
+
+
+def cadeado(p, t, n, cor):
+    _caneta(p, cor, 2)
+    p.drawArc(QRectF(-6, -13, 12, 14), 0, 180 * 16)
+    p.drawRoundedRect(QRectF(-9, -5, 18, 15), 3.5, 3.5)
+    p.drawLine(QPointF(0, 1), QPointF(0, 4))
+
+
 def certo(p, progresso: float, x: float, y: float) -> None:
     """Selo verde de tarefa concluída, com o risco sendo desenhado."""
     f = max(0.0, min(1.0, progresso))
@@ -190,7 +220,7 @@ def certo(p, progresso: float, x: float, y: float) -> None:
         p.drawPolyline([a, b, b + (c - b) * min(1.0, (f - 0.4) / 0.6)])
 
 
-DESENHOS = {f.__name__: f for f in (ondas, pensando, internet, clima, arquivos, abrir, musica, volume, computador, hora, palmas, erro, engrenagem)}
+DESENHOS = {f.__name__: f for f in (ondas, pensando, internet, clima, arquivos, abrir, musica, volume, computador, hora, palmas, erro, engrenagem, memoria, teclado, cadeado)}
 
 
 def desenhar(p: QPainter, nome: str, centro: QPointF, t: float, cor, n: float = 0.0, escala: float = 1.0) -> None:

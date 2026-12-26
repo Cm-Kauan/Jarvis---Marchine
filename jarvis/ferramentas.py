@@ -14,14 +14,16 @@ import os
 import re
 import subprocess
 import time
-import unicodedata
 import webbrowser
 from datetime import date, datetime
 from pathlib import Path
 
 import httpx
 
+import memoria
 import preferencias
+from textos import palavras as _palavras
+from textos import simples
 
 CASA = Path.home()
 PASTAS = {"documentos": CASA / "Documents", "area de trabalho": CASA / "Desktop", "downloads": CASA / "Downloads",
@@ -37,11 +39,6 @@ IGNORAR = {"node_modules", ".git", ".venv", "venv", "dist", "build", "__pycache_
 SEGREDOS = re.compile(r"senha|password|credential|secret|token|\.env|private|recovery|backup.?code", re.I)
 SEM_JANELA = subprocess.CREATE_NO_WINDOW
 user32 = ctypes.windll.user32
-
-
-def simples(texto: str) -> str:
-    texto = unicodedata.normalize("NFD", texto.lower())
-    return re.sub(r"\s+", " ", re.sub(r"[^\w\s.]", " ", "".join(c for c in texto if not unicodedata.combining(c)))).strip()
 
 
 # ---------- internet ----------
@@ -106,9 +103,10 @@ def pesquisar_internet(busca: str = ""):
 
 # ---------- arquivos (somente leitura) ----------
 def _arquivos(extensoes):
+    cofre = memoria.cofre()  # a memória tem busca e permissão próprias
     for pasta in PASTAS_DE_BUSCA:
         for raiz, subpastas, nomes in os.walk(pasta):
-            subpastas[:] = [s for s in subpastas if s.lower() not in IGNORAR and not s.startswith(".")]
+            subpastas[:] = [s for s in subpastas if s.lower() not in IGNORAR and not s.startswith(".") and Path(raiz, s) != cofre]
             for nome in nomes:
                 caminho = Path(raiz, nome)
                 if caminho.suffix.lower() in extensoes and not SEGREDOS.search(nome):
@@ -132,15 +130,6 @@ def _texto(caminho: Path) -> str:
     except Exception as erro:
         print("Não li", caminho.suffix, type(erro).__name__)
         return ""
-
-
-COMUNS = {"meu", "meus", "minha", "minhas", "arquivo", "arquivos", "documento", "documentos", "sobre", "que", "com",
-          "para", "uma", "dos", "das", "pasta", "pdf", "qual", "diz", "dizem", "procura", "procure", "nos", "meus", "tem", "falam", "fala", "busca", "como"}
-
-
-def _palavras(busca: str) -> list[str]:
-    # corta o final para casar "finanças" com "financeiro"
-    return [p[:6] for p in simples(busca).split() if len(p) > 2 and p not in COMUNS]
 
 
 def procurar_arquivos(busca: str = ""):
@@ -181,6 +170,138 @@ def abrir_arquivo(nome: str = ""):
         return "fala", f"Não encontrei o arquivo {nome}."
     os.startfile(melhor)
     return "fala", f"Abrindo {melhor.stem}."
+
+
+# ---------- memória ----------
+_ultima: memoria.Lembranca | None = None  # para "esquece isso"
+
+
+def _guardar(texto: str, onde: str, dito: str):
+    global _ultima
+    try:
+        nova = memoria.lembrar(texto, onde)
+    except PermissionError:
+        return "fala", "Isso parece uma senha ou um dado sensível. Prefiro não guardar em um arquivo comum."
+    if nova is None:
+        return "fala", "Isso eu já tinha guardado."
+    _ultima = nova
+    return "fala", dito
+
+
+def lembrar(texto: str = ""):
+    if not texto.strip():
+        return "pergunta", "O que você quer que eu lembre?", lembrar
+    return _guardar(texto, "", "Certo, vou lembrar disso.")
+
+
+def anotar_ideia(texto: str = ""):
+    if not texto.strip():
+        return "pergunta", "Qual é a ideia?", anotar_ideia
+    return _guardar(texto, "ideias", "Ideia anotada.")
+
+
+def anotar_diario(texto: str = ""):
+    if not texto.strip():
+        return "pergunta", "O que você quer escrever no diário?", anotar_diario
+    return _guardar(texto, "diario", "Anotei no diário de hoje.")
+
+
+def anotar_tarefa(texto: str = ""):
+    if not texto.strip():
+        return "pergunta", "Qual é a tarefa?", anotar_tarefa
+    return _guardar(texto, "tarefas", "Coloquei na sua lista. Eu ainda não aviso na hora marcada.")
+
+
+def ver_tarefas():
+    lista = [l.texto for l in memoria.tarefas()]
+    if not lista:
+        return "fala", "Sua lista de tarefas está vazia."
+    resto = f" e mais {len(lista) - 5}" if len(lista) > 5 else ""
+    return "fala", f"Você tem {len(lista)} {'tarefa' if len(lista) == 1 else 'tarefas'}: {'; '.join(lista[:5])}{resto}."
+
+
+def concluir_tarefa(texto: str = ""):
+    procuradas = set(_palavras(texto))
+    melhor = max(memoria.tarefas(), key=lambda l: len(procuradas & set(_palavras(l.texto))), default=None)
+    if melhor is None or not procuradas & set(_palavras(melhor.texto)):
+        return "fala", "Não encontrei essa tarefa na sua lista."
+    memoria.concluir(melhor)
+    return "fala", f"Marquei como feita: {melhor.texto}."
+
+
+def consultar_memoria(assunto: str = ""):
+    if simples(assunto) in ("", "mim", "eu"):
+        achadas = [l for l in memoria.todas() if l.assunto == "Perfil"][-12:]
+    else:
+        achadas = memoria.buscar(assunto, 10)
+    if not achadas:
+        return "fala", "Não tenho nada guardado sobre isso."
+    return "dados", ("Anotações que o próprio usuário pediu para guardar. Onde diz \"eu\" ou \"meu\", é o usuário; "
+                     "responda a ele usando \"você\" e \"seu\".\n" + "\n".join(f"- {l.assunto}: {l.texto}" for l in achadas))
+
+
+def esquecer(assunto: str = ""):
+    global _ultima
+    alvo = _ultima if simples(assunto) in ("", "isso") else next(iter(memoria.buscar(assunto, 1)), None)
+    if alvo is None:
+        return "fala", "Não encontrei nada guardado sobre isso."
+
+    def confirmar(resposta: str):
+        global _ultima
+        if not _disse_sim(resposta):
+            return "fala", "Tudo bem, continuo lembrando."
+        _ultima = None
+        if not memoria.esquecer(alvo):
+            return "fala", "Não consegui, porque essa nota mudou agora há pouco."
+        return "fala", "Pronto, esqueci. Ficou só uma cópia na pasta Arquivo."
+
+    return "pergunta", f"Quer que eu esqueça isto: {alvo.texto}?", confirmar
+
+
+def abrir_memoria():
+    memoria.abrir_cofre()
+    return "fala", "Abrindo a minha memória."
+
+
+def _disse_sim(resposta: str) -> bool:
+    r = simples(resposta)
+    return bool(re.match(r"(sim|pode|confirmo|quero|isso|claro)\b", r)) and not re.search(r"\bnao\b", r)
+
+
+def _comando_de_memoria(texto: str) -> tuple | None:
+    """Usa o texto original, para guardar acentos e nomes como foram ditos."""
+    t = re.sub(r"^\W*(?:(?:hey |ei |oi |rei )?jarvis\W+)?(?:por favor\W+)?(?:(?:voc[eê] )?(?:pode|poderia|consegue) )?", "", texto.strip(), flags=re.I)
+    t = t.rstrip(" .!")
+
+    def casa(padrao: str):
+        return re.match(padrao, t, re.I | re.S)
+
+    if m := casa(r"(?:me )?(?:anot[ae]r?|guard[ae]r?|registr[ae]r?)(?: a[ií])? (?:uma |a |essa |esta |minha )?ideia\b\W*(?:de |que |sobre )?(.*)"):
+        return tentar(anotar_ideia, m.group(1))
+    if m := casa(r"(?:me )?(?:anot[ae]r?|escrev[ae]r?|registr[ae]r?|coloc\w+)(?: a[ií])? no (?:meu )?di[aá]rio\b\W*(?:que )?(.*)"):
+        return tentar(anotar_diario, m.group(1))
+    if m := casa(r"(?:me )?(?:anot[ae]r?|adicion[ae]r?|coloc\w+|cri[ae]r?)(?: a[ií])? (?:uma |a |essa )?(?:nova )?tarefa\b\W*(?:de |que )?(.*)"):
+        return tentar(anotar_tarefa, m.group(1))
+    if m := casa(r"(?:me )?lembr[ae]r? de (.+)"):
+        return None if t.endswith("?") else tentar(anotar_tarefa, m.group(1))
+    if casa(r"(?:quais (?:s[aã]o )?(?:as )?minhas tarefas|o que (?:eu )?tenho (?:para|pra) fazer|(?:me )?(?:mostr[ae]|l[eê]|leia) (?:as )?(?:minhas )?tarefas)\??$"):
+        return tentar(ver_tarefas)
+    if m := casa(r"(?:conclu[aií]\w*|marc\w+ como feita|terminei|finalizei) (?:a |minha )?tarefa (?:de )?(.+)"):
+        return tentar(concluir_tarefa, m.group(1))
+    if m := casa(r"(?:se )?(?:lembr[ae]r?|guard[ae]r?|memoriz[ae]r?|anot[ae]r?|grav[ae]r?)(?: a[ií]| isso| na mem[oó]ria| na sua mem[oó]ria)*(?: que\b|:)\s*(.*)"):
+        return None if t.endswith("?") else tentar(lembrar, m.group(1))
+    if casa(r"(?:abr[aei]r?|mostr[ae]r?) (?:a |sua |a sua |minha )?(?:mem[oó]ria|segundo c[eé]rebro)$"):
+        return tentar(abrir_memoria)
+    if m := casa(r"(?:esque[cç][ae]r?) (?:que |sobre |d[eoa] )?(.+)"):
+        # "esquece isso" só vale para algo guardado agora; senão, é modo de falar.
+        if simples(m.group(1)) == "isso" and _ultima is None:
+            return None
+        return tentar(esquecer, m.group(1))
+    if m := casa(r"o que (?:[eé] que )?(?:voc[eê] )?(?:sabe|lembra|tem guardado|tem anotado|guardou|anotou) (?:sobre |de |da |do )(?:[oa]s? )?(.+?)\??$"):
+        # Assunto que não está na memória pode ser uma pergunta comum.
+        if simples(m.group(1)) == "mim" or not preferencias.ler()["memoria"] or memoria.buscar(m.group(1), 1):
+            return tentar(consultar_memoria, m.group(1))
+    return None
 
 
 # ---------- computador ----------
@@ -311,7 +432,7 @@ def computador(acao: str = ""):
         verbo = "reiniciar" if reiniciar else "desligar"
 
         def confirmar(resposta: str):
-            if not re.match(r"(sim|pode|confirmo|quero|isso|claro)\b", simples(resposta)) or re.search(r"\bnao\b", simples(resposta)):
+            if not _disse_sim(resposta):
                 return "fala", "Tudo bem, não vou fazer isso."
             subprocess.run(["shutdown", "/r" if reiniciar else "/s", "/t", "30"], creationflags=SEM_JANELA)
             return "fala", f"Vou {verbo} em 30 segundos. Diga cancelar desligamento se mudar de ideia."
@@ -371,6 +492,8 @@ CATALOGO = [d for f, d in _TODAS if f.__name__ in DO_MODELO]
 
 def comando_direto(texto: str) -> tuple | None:
     """Entende os comandos comuns por regras, sem o modelo. None = deixa para o modelo."""
+    if (achado := _comando_de_memoria(texto)) is not None:
+        return achado
     t = simples(texto).replace(".", " ").strip()
     t = re.sub(r"^((hey|ei|oi|rei) )?(jarvis )?(por favor )?((voce )?(pode|poderia|consegue) )?(me |ai )?", "", t)
     t = re.sub(r"( (por favor|pra mim|para mim|ai|agora|jarvis))+$", "", t).strip()
@@ -421,6 +544,18 @@ def comando_direto(texto: str) -> tuple | None:
         return tentar(pesquisar_internet, m.group(1) or m.group(2))
     if re.search(r"\b(meus|minhas|meu|nos) (arquivos?|documentos?|pastas?|anotacoes)\b", t):
         return tentar(procurar_arquivos, t)
+    return _pergunta_pessoal(t)
+
+
+def _pergunta_pessoal(t: str) -> tuple | None:
+    """Pergunta sobre o próprio usuário que a memória responde: não passa pela internet."""
+    if not preferencias.ler()["memoria"]:
+        return None
+    if re.fullmatch(r"(qual e?h? ?o? ?meu nome|(como|qual) (e que )?eu me chamo|quem (sou eu|eu sou)|voce sabe (o )?meu nome)", t):
+        return tentar(consultar_memoria, "mim")
+    if re.match(r"(qual|quais|quem|onde|quando|em que|de que|do que|o que|que)\b", t) and re.search(r"\b(eu|meu|minha|meus|minhas)\b", t):
+        if memoria.responde(t):
+            return tentar(consultar_memoria, t)
     return None
 
 
@@ -432,6 +567,11 @@ TAREFAS = {
     "volume": ("volume", "Ajustando o volume…", "computador"), "musica": ("musica", "Controlando a música…", "computador"),
     "computador": ("computador", "Falando com o computador…", "computador"),
     "data_e_hora": ("hora", "Vendo a hora…", ""), "definir_cidade": ("clima", "Guardando sua cidade…", ""),
+    "lembrar": ("memoria", "Guardando na memória…", "memoria"), "anotar_ideia": ("memoria", "Anotando a ideia…", "memoria"),
+    "anotar_diario": ("memoria", "Escrevendo no diário…", "memoria"), "anotar_tarefa": ("memoria", "Anotando a tarefa…", "memoria"),
+    "ver_tarefas": ("memoria", "Vendo suas tarefas…", "memoria"), "concluir_tarefa": ("memoria", "Concluindo a tarefa…", "memoria"),
+    "consultar_memoria": ("memoria", "Procurando na memória…", "memoria"), "esquecer": ("memoria", "Procurando na memória…", "memoria"),
+    "abrir_memoria": ("memoria", "Abrindo a memória…", "memoria"),
 }
 ao_usar = None  # a interface é avisada por aqui: ao_usar(desenho, texto)
 
@@ -451,7 +591,8 @@ def tentar(funcao, *args, **kwargs) -> tuple:
         return "fala", "Não consegui fazer isso agora."
 
 
-def usar(nome: str, argumentos) -> tuple:
+def usar(nome: str, argumentos, falas: str = "") -> tuple:
+    """Executa o que o modelo pediu. `falas` é o que o usuário disse na conversa."""
     funcao = FUNCOES.get(nome)
     if funcao is None:
         return "fala", "Isso eu ainda não sei fazer."
@@ -461,4 +602,11 @@ def usar(nome: str, argumentos) -> tuple:
         except ValueError:
             argumentos = {}
     aceitos = funcao.__code__.co_varnames[: funcao.__code__.co_argcount]
-    return tentar(funcao, **{k: str(v) for k, v in (argumentos or {}).items() if k in aceitos})
+    argumentos = {k: str(v) for k, v in (argumentos or {}).items() if k in aceitos}
+    if TAREFAS.get(nome, ("", "", ""))[2] == "internet" and preferencias.ler()["memoria"]:
+        # O modelo leu a memória: o que ela tem de pessoal não pode sair em uma busca.
+        ultima = falas.strip().splitlines()[-1] if falas.strip() else ""
+        for campo, valor in argumentos.items():
+            if not memoria.sem_vazar(valor, falas):
+                argumentos[campo] = ultima if campo == "busca" else ""
+    return tentar(funcao, **argumentos)

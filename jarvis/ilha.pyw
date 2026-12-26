@@ -8,25 +8,27 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
-sys.path.append(str(AQUI / "libs"))
+sys.path.append(str(AQUI.parent / "libs"))
 
 import preferencias  # noqa: E402
 
-preferencias.DADOS.mkdir(exist_ok=True)
+preferencias.DADOS.mkdir(parents=True, exist_ok=True)
 if sys.stdout is None or sys.stderr is None:  # aberto sem janela preta
     # Só avisos e erros; recomeça a cada abertura.
     sys.stdout = sys.stderr = open(preferencias.DADOS / "registro.txt", "w", encoding="utf-8", buffering=1)
 
 import torch  # noqa: F401,E402  (precisa vir antes do Qt no Windows)
 from PySide6.QtCore import QEasingCurve, QLockFile, QObject, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal  # noqa: E402
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen  # noqa: E402
-from PySide6.QtWidgets import QApplication, QMenu, QWidget  # noqa: E402
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLineEdit, QMenu, QMessageBox, QWidget  # noqa: E402
 
 import desenhos  # noqa: E402
-from painel import CORES, Painel  # noqa: E402
+from apresentacao import Apresentacao  # noqa: E402
+from painel import CORES, Painel, estilo  # noqa: E402
 
-LARGURA, ALTURA, TOPO = 560, 420, 10
-PAINEL = (500, 390)
+LARGURA, ALTURA, TOPO = 740, 560, 10
+PAINEL = (700, 530)
+TEXTO_MAXIMO = 420  # largura das respostas
 ETAPAS = {"ouvindo": 0, "pensando": 1, "tarefa": 2, "falando": 3, "feito": 3}
 PARADOS = ("dormindo", "pausado")
 
@@ -50,6 +52,8 @@ class Ilha(QWidget):
         self.fonte.setWeight(QFont.DemiBold)
         self.miuda = QFont("Segoe UI Variable Text", 8)
         self.assistente = self.painel = None
+        self.campo: QLineEdit | None = None  # texto digitado
+        self.dica = ""  # pergunta mostrada acima do campo
         self.sobre = False
         self.estado, self.texto, self.tarefa = "carregando", "Iniciando", "pensando"
         self.cor = CORES.get(preferencias.ler()["cor"], CORES["azul"])
@@ -73,15 +77,19 @@ class Ilha(QWidget):
     def mudar(self, estado: str, texto: str, tarefa: str = "") -> None:
         if (estado, texto, tarefa) == (self.estado, self.texto, self.tarefa):
             return
+        if self.campo is not None and estado not in PARADOS:  # começou outra coisa, como uma chamada por voz
+            self.parar_de_digitar()
         if estado != self.estado or tarefa != self.tarefa:
             self.desde = self.tempo
         self.estado, self.texto, self.tarefa = estado, texto, tarefa
         self._ajustar()
+        if estado == "pergunta" and self.painel is None:
+            self.digitar(texto)
 
     def _ajustar(self) -> None:
         self._de, self._para = (self.w, self.h), self._tamanho()
         # Só há balanço ao abrir; ao fechar, um movimento seco.
-        abrindo = self._para[1] >= self.h and self.painel is None
+        abrindo = self._para[1] >= self.h and self.painel is None and self.campo is None
         self.anim.setEasingCurve(QEasingCurve.OutBack if abrindo else QEasingCurve.OutCubic)
         self.anim.stop()
         self.anim.start()
@@ -95,12 +103,14 @@ class Ilha(QWidget):
     def _tamanho(self) -> tuple[float, float]:
         if self.painel is not None:
             return PAINEL
+        if self.campo is not None:
+            return 460, 54 + self._altura_da_dica()
         if self.estado in PARADOS:
-            return (300, 46) if self.sobre else (96, 28)
+            return (336, 46) if self.sobre else (96, 28)
         if self.estado == "carregando":
             return 160, 36
-        medida = QFontMetrics(self.fonte).boundingRect(0, 0, 380, 1000, Qt.TextWordWrap, self._frase())
-        return min(LARGURA - 20, max(280, medida.width() + 120)), min(300, max(70, medida.height() + 48))
+        medida = QFontMetrics(self.fonte).boundingRect(0, 0, TEXTO_MAXIMO, 1000, Qt.TextWordWrap, self._frase())
+        return max(280, medida.width() + 120), min(360, max(70, medida.height() + 48))
 
     def _frase(self) -> str:
         return self.texto or {"ouvindo": "Pode falar…", "pensando": "Entendendo…", "feito": "Feito"}.get(self.estado, "")
@@ -113,6 +123,9 @@ class Ilha(QWidget):
     def _chegou(self) -> None:
         if self.painel is not None and not self.painel.isVisible():
             self.painel.show()
+        elif self.campo is not None and not self.campo.isVisible():
+            self.campo.show()
+            self.campo.setFocus()
 
     def som(self, nivel: float) -> None:
         self.alvo = nivel
@@ -130,7 +143,10 @@ class Ilha(QWidget):
         raio = min(self.h / 2, 32)
         forma = QPainterPath()
         forma.addRoundedRect(r, raio, raio)
-        p.fillPath(forma, QColor("black"))
+        fundo = QLinearGradient(r.topLeft(), r.bottomLeft())
+        fundo.setColorAt(0, QColor("#000000"))
+        fundo.setColorAt(1, QColor("#0E0E11"))
+        p.fillPath(forma, fundo)
         ativa = self.estado not in PARADOS and self.estado != "carregando" and self.painel is None
         borda = QColor(self.cor if ativa else "white")
         borda.setAlphaF(0.35 + 0.45 * self.nivel if ativa else 0.15)
@@ -140,6 +156,18 @@ class Ilha(QWidget):
             return
         p.setClipPath(forma)
         meio = r.center().y()
+        if self.campo is not None:
+            if self.dica:
+                self._escrever(p, QRectF(r.left() + 54, r.top() + 10, 380, self._altura_da_dica()), self.dica)
+            desenhos.desenhar(p, "teclado", QPointF(r.left() + 30, r.bottom() - 27), 0, self.cor, 0, 0.9)
+            return
+        if ativa and self.estado != "erro":  # brilho que acompanha a voz
+            brilho = QRadialGradient(QPointF(r.left() + 40, meio), 120 + 60 * self.nivel)
+            luz = QColor(self.cor)
+            luz.setAlphaF(0.16 + 0.22 * self.nivel)
+            brilho.setColorAt(0, luz)
+            brilho.setColorAt(1, QColor(0, 0, 0, 0))
+            p.fillPath(forma, brilho)
 
         if self.estado in PARADOS:
             acordado = self.estado == "dormindo"
@@ -149,8 +177,10 @@ class Ilha(QWidget):
                 p.drawEllipse(QRectF(r.right() - 20, meio - 3.5, 7, 7))
                 return
             p.drawEllipse(QRectF(r.left() + 20, meio - 4, 8, 8))
-            self._escrever(p, r.adjusted(40, 0, -52, 0), "Clique ou diga “Hey Jarvis”" if acordado else "Pausado. Clique para voltar")
-            desenhos.desenhar(p, "engrenagem", QPointF(r.right() - 28, meio), self.tempo if self._na_engrenagem else 0, "#D1D1D6")
+            self._escrever(p, r.adjusted(40, 0, -88, 0), "Clique ou diga “Hey Jarvis”" if acordado else "Pausado. Clique para voltar")
+            desenhos.desenhar(p, "engrenagem", QPointF(r.right() - 28, meio), self.tempo if self._alvo_mouse == "ajustes" else 0, "#D1D1D6")
+            if acordado:
+                desenhos.desenhar(p, "teclado", QPointF(r.right() - 64, meio), 0, "#FFFFFF" if self._alvo_mouse == "teclado" else "#D1D1D6", 0, 0.75)
             return
         if self.estado == "carregando":
             desenhos.desenhar(p, "pensando", QPointF(r.left() + 26, meio), self.tempo, self.cor, 0, 0.7)
@@ -195,10 +225,13 @@ class Ilha(QWidget):
         p.drawText(area, Qt.AlignVCenter | Qt.AlignLeft | Qt.TextWordWrap, texto)
 
     # ---------- mouse ----------
-    _na_engrenagem = False
+    _alvo_mouse = ""
 
-    def _sobre_engrenagem(self, pos) -> bool:
-        return self.estado in PARADOS and self.w > 200 and pos.x() > (LARGURA + self.w) / 2 - 50
+    def _sobre_botao(self, pos) -> str:
+        if self.estado not in PARADOS or self.w <= 200 or self.painel is not None or self.campo is not None:
+            return ""
+        distancia = (LARGURA + self.w) / 2 - pos.x()
+        return "ajustes" if distancia < 46 else "teclado" if distancia < 84 and self.estado == "dormindo" else ""
 
     def enterEvent(self, _) -> None:
         self.sobre = True
@@ -207,19 +240,22 @@ class Ilha(QWidget):
             self._ajustar()
 
     def leaveEvent(self, _) -> None:
-        self.sobre = self._na_engrenagem = False
+        self.sobre, self._alvo_mouse = False, ""
         if self.estado in PARADOS and self.painel is None:
             self._ajustar()
 
     def mouseMoveEvent(self, e) -> None:
-        self._na_engrenagem = self._sobre_engrenagem(e.position())
+        self._alvo_mouse = self._sobre_botao(e.position())
 
     def mousePressEvent(self, e) -> None:
         a = self.assistente
-        if e.button() != Qt.LeftButton or self.painel is not None:
+        if e.button() != Qt.LeftButton or self.painel is not None or self.campo is not None:
             return
-        if self._sobre_engrenagem(e.position()):
+        botao = self._sobre_botao(e.position())
+        if botao == "ajustes":
             self.abrir_painel()
+        elif botao == "teclado":
+            self.digitar()
         elif a is None:
             return
         elif self.estado == "pausado":
@@ -230,15 +266,54 @@ class Ilha(QWidget):
             a.parar.set()
 
     def contextMenuEvent(self, e) -> None:
-        if self.painel is not None:
+        if self.painel is not None or self.campo is not None:
             return
         menu = QMenu(self)
+        if self.assistente is not None and self.estado == "dormindo":
+            menu.addAction("Digitar", self.digitar)
         menu.addAction("Configurações", self.abrir_painel)
         if self.assistente is not None:
             pausado = self.assistente.pausado.is_set()
             menu.addAction("Voltar a ouvir" if pausado else "Pausar", self._pausar)
         menu.addAction("Fechar assistente", QApplication.quit)
         menu.exec(e.globalPos())
+
+    # ---------- texto digitado ----------
+    def digitar(self, dica: str = "") -> None:
+        if self.painel is not None or self.campo is not None or self.assistente is None:
+            return
+        self.dica = dica or ""
+        c = self.campo = QLineEdit(self)
+        c.setStyleSheet(estilo(self.cor) + "QLineEdit { border: none; background: transparent; font-size: 14px; }")
+        c.setPlaceholderText("Sua resposta" if dica else "Escreva para o Jarvis e aperte Enter")
+        c.setAccessibleName("Escrever para o Jarvis")
+        c.setMaxLength(500)
+        c.setGeometry((LARGURA - 460) // 2 + 54, 8 + self._altura_da_dica(), 390, 40)
+        c.hide()
+        c.returnPressed.connect(self._enviar, Qt.QueuedConnection)  # recria a janela: só depois da tecla
+        self._aceitar_teclado(True)
+        self._ajustar()
+
+    def _altura_da_dica(self) -> int:
+        if not self.dica:
+            return 0
+        return QFontMetrics(self.fonte).boundingRect(0, 0, 380, 1000, Qt.TextWordWrap, self.dica).height() + 8
+
+    def _enviar(self) -> None:
+        texto = self.campo.text().strip()
+        self.parar_de_digitar()
+        if texto:
+            self.assistente.pedir("digitado", texto)
+
+    def parar_de_digitar(self) -> None:
+        if self.campo is None:
+            return
+        campo, self.campo = self.campo, None
+        campo.hide()
+        campo.deleteLater()
+        self.sobre = False
+        self._aceitar_teclado(False)
+        self._ajustar()
 
     # ---------- configurações ----------
     def _aceitar_teclado(self, sim: bool) -> None:
@@ -250,15 +325,27 @@ class Ilha(QWidget):
     def abrir_painel(self, pagina: int = 0) -> None:
         if self.painel is not None:
             return
+        self.parar_de_digitar()
         n = self.painel = Painel(self)
+        n.ir(pagina)
         n.setGeometry((LARGURA - PAINEL[0]) // 2, 1, *PAINEL)
         n.hide()
-        n.fechar.connect(self.fechar_painel)
+        n.fechar.connect(self.fechar_painel, Qt.QueuedConnection)
         n.sair.connect(QApplication.quit)
         n.pausar.connect(lambda: (self.fechar_painel(), self._pausar()))
         n.mudou.connect(self._mudou)
         n.provar_voz.connect(lambda: self.assistente and self.assistente.pedir("provar_voz"))
+        n.apresentar.connect(lambda: (self.fechar_painel(), self.apresentar()))
         n.calibrar.connect(lambda: (self.fechar_painel(), self.assistente and self.assistente.pedir("calibrar_palmas")))
+        self._aceitar_teclado(True)
+        self._ajustar()
+
+    def apresentar(self) -> None:
+        self.parar_de_digitar()
+        n = self.painel = Apresentacao(self)
+        n.setGeometry((LARGURA - PAINEL[0]) // 2, 1, *PAINEL)
+        n.hide()
+        n.fechar.connect(self.fechar_painel, Qt.QueuedConnection)
         self._aceitar_teclado(True)
         self._ajustar()
 
@@ -275,7 +362,8 @@ class Ilha(QWidget):
 
     def keyPressEvent(self, e) -> None:
         if e.key() == Qt.Key_Escape:
-            self.fechar_painel()
+            QTimer.singleShot(0, self.fechar_painel)
+            QTimer.singleShot(0, self.parar_de_digitar)
 
     def _mudou(self, chave: str) -> None:
         if chave == "cor":
@@ -289,14 +377,52 @@ class Ilha(QWidget):
             a.pausado.clear() if a.pausado.is_set() else a.pausado.set()
 
 
+def trocar_versao(trava: QLockFile) -> bool:
+    """Já há um Jarvis aberto: avisa e, se for outra versão, oferece a troca."""
+    import psutil
+
+    outra = None
+    try:
+        processo = psutil.Process(trava.getLockInfo()[0])
+        ilhas = [Path(a) for a in processo.cmdline() if a.lower().endswith("ilha.pyw")]
+        if ilhas and ilhas[0].resolve() != Path(__file__).resolve():
+            outra = processo
+    except (psutil.Error, OSError, IndexError, TypeError, ValueError):
+        pass
+    caixa = QMessageBox()
+    caixa.setWindowTitle("Jarvis")
+    caixa.setWindowFlag(Qt.WindowStaysOnTopHint)
+    if outra is None:
+        caixa.setText("O Jarvis já está aberto. Procure a ilha no topo da tela.")
+        caixa.exec()
+        return False
+    caixa.setText("Outra versão do Jarvis está aberta, e só uma funciona por vez.")
+    caixa.setInformativeText("Quer fechar a outra e abrir esta?")
+    trocar = caixa.addButton("Trocar", QMessageBox.AcceptRole)
+    caixa.addButton("Cancelar", QMessageBox.RejectRole)
+    caixa.exec()
+    if caixa.clickedButton() is not trocar:
+        return False
+    try:
+        outra.terminate()
+        outra.wait(5)
+    except psutil.Error as erro:
+        print("Outra versão não fechou:", type(erro).__name__)
+    trava.removeStaleLockFile()
+    return trava.tryLock(3000)
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+    app.setWindowIcon(QIcon(str(AQUI / "icone.ico")))
     trava = QLockFile(str(preferencias.DADOS / "aberto.lock"))
-    if not trava.tryLock(100):
-        return 0  # já está aberto
+    if not trava.tryLock(100) and not trocar_versao(trava):
+        return 0
     ilha = Ilha()
     ilha.show()
+    if not preferencias.ler()["apresentado"]:
+        ilha.apresentar()
 
     def iniciar() -> None:  # importa os modelos com a ilha já na tela
         try:

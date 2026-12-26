@@ -1,4 +1,6 @@
 """Confere o reconhecimento direto de comandos, sem executar nada."""
+from apoio import prefs  # noqa: F401
+
 import ferramentas as f
 
 def tentar(fn,*a): return (fn.__name__,)+a

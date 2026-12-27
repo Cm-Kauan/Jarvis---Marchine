@@ -3,7 +3,6 @@ import time
 
 from apoio import confere, fim, prefs
 
-import torch  # noqa: F401
 import assistente as m
 
 avisos, tocados = [], []
@@ -24,12 +23,11 @@ original = a._gerar
 a._gerar = lambda *x, **k: (original(*x, **k), fim_do_texto.append(time.monotonic()))[0]
 a.historico.clear()
 inicio = time.monotonic()
-resposta = a.responder("Explique em três frases por que o céu é azul.", em_voz=True)
+resposta = a.responder("Explique em seis frases por que o céu é azul.", em_voz=True)
 confere("falou alguma coisa", len(tocados) >= 1)
 confere("texto da tela é a resposta inteira", avisos[-1][2].split(), resposta.split())
 print(f"     primeira fala em {tocados[0][0] - inicio:.1f}s; texto completo em {fim_do_texto[0] - inicio:.1f}s; {len(tocados)} partes")
-if len(tocados) > 2:
-    confere("começa a falar antes de terminar o texto", tocados[0][0] < fim_do_texto[0])
+confere("começa a falar antes de terminar o texto", tocados[0][0] < fim_do_texto[0])
 tocados.clear()
 m.threading.Timer(1.0, a.parar.set).start()
 inicio = time.monotonic()

@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBox
 import desenhos
 import memoria
 import preferencias
-from painel import CORES, estilo
+import temas
 
 PASSOS = (
     ("ondas", "Oi, eu sou o Jarvis", "Um assistente de voz que roda no seu computador.\nComo você quer ser chamado?"),
@@ -17,8 +17,8 @@ PASSOS = (
                                  "Passe o mouse nela para digitar ou abrir as configurações."),
     ("memoria", "Minha memória é sua", "Diga “lembra que…”, “anota uma ideia…” ou “o que você sabe sobre…”.\n"
                                        "Guardo só o que você pedir, em notas comuns que o Obsidian também abre."),
-    ("cadeado", "Você decide", "O áudio nunca é gravado. Internet, arquivos, memória e controle do computador\n"
-                               "podem ser desligados nas configurações."),
+    ("cadeado", "Você decide", "O áudio nunca é gravado. Localização, Claude e guardar conversas começam desligados;\n"
+                               "internet, arquivos e controle do computador podem ser desligados nas configurações."),
 )
 
 
@@ -27,8 +27,8 @@ class Apresentacao(QWidget):
 
     def __init__(self, dono: QWidget) -> None:
         super().__init__(dono)
-        self.cor = CORES.get(preferencias.ler()["cor"], CORES["azul"])
-        self.setStyleSheet(estilo(self.cor))
+        self.cor = temas.cor(preferencias.ler())
+        self.setStyleSheet(temas.estilo(preferencias.ler()))
         self.passo, self.tempo = 0, 0.0
         v = QVBoxLayout(self)
         v.setContentsMargins(60, 150, 60, 30)
@@ -100,5 +100,5 @@ class Apresentacao(QWidget):
         desenhos.desenhar(p, PASSOS[self.passo][0], QPointF(self.width() / 2, 90), self.tempo, self.cor, 0.3, 2.4)
         p.setPen(Qt.NoPen)
         for i in range(len(PASSOS)):
-            p.setBrush(Qt.white if i == self.passo else Qt.darkGray)
+            p.setBrush(desenhos.BRANCO if i == self.passo else Qt.darkGray)
             p.drawEllipse(QPointF(self.width() / 2 + (i - 1.5) * 14, self.height() - 48), 3, 3)

@@ -2,6 +2,7 @@
 import importlib.machinery
 import importlib.util
 import sys
+from datetime import datetime
 
 from apoio import RAIZ, TEMP, confere, fim, prefs, preferencias
 
@@ -101,7 +102,7 @@ prefs["voz"] = "mistura"
 ilha.abrir_painel()
 assentar()
 n = ilha.painel
-for i in range(5):
+for i in range(8):
     n.ir(i)
     QTest.qWait(60)
     foto(f"painel{i}")
@@ -141,6 +142,66 @@ n.fechar.emit()
 esperar(lambda: ilha.painel is None)
 confere("painel fecha", ilha.painel, None)
 
+# ---------- aparência ----------
+ilha.abrir_painel(3)
+assentar()
+n = ilha.painel
+botoes = {b.accessibleName(): b for b in n.findChildren(painel.QPushButton) if b.accessibleName()}
+for nome, chave, valor in (("Tema: Claro", "tema", "claro"), ("Cor verde", "cor", "verde"), ("Lugar na tela: Direita", "lado", "direita"),
+                           ("Altura na tela: Embaixo", "borda", "base")):
+    botoes[nome].click()
+    confere(f"{nome} é guardado", prefs[chave], valor)
+confere("cor chega à ilha", ilha.cor, "#30D158")
+confere("painel continua dentro da janela", ilha.rect().contains(n.geometry()))
+prefs["tamanho"] = 130
+n.mudou.emit("tamanho")
+n.fechar.emit()
+esperar(lambda: ilha.painel is None)
+ilha.mudar("falando", "Uma resposta bem comprida para conferir o maior tamanho. " * 8)
+assentar()
+r, e = ilha._area(ilha.w, ilha.h), ilha.escala
+confere("ilha grande cabe na janela", r.left() >= 0 and r.top() >= 0 and r.right() * e <= ilha.width() and r.bottom() * e <= ilha.height())
+ilha.mudar("dormindo", "")
+prefs.update(tema="preto", cor="azul", lado="centro", borda="topo", tamanho=100)
+ilha._mudou("tema")
+ilha.posicionar()
+
+# ---------- cérebro ----------
+import conversas  # noqa: E402
+
+for i, (pergunta, resposta, ferramenta) in enumerate((
+        ("Quando plantar tomate?", "Entre agosto e janeiro.", ""), ("Como podar tomate cereja?", "Tire os brotos laterais.", ""),
+        ("Quanto está o dólar?", "O dólar está em R$ 5,65.", "cotacao"), ("Quanto está o euro?", "O euro está em R$ 6,06.", "cotacao"),
+        ("Como está o clima?", "Sol, 28 graus.", "previsao_do_tempo"), ("Vai chover amanhã?", "Pouca chance.", "previsao_do_tempo"),
+        ("Quais praias ficam perto da Ana Souza?", "Boa Viagem é a mais próxima.", ""), ("Receita de café gelado", "Café coado, gelo e leite.", ""),
+        ("Que adubo usar na Horta Viva?", "Composto orgânico.", ""), ("Quem foi Santos Dumont?", "Um inventor brasileiro.", ""))):
+    conversas.guardar(pergunta, resposta, ferramenta, datetime(2026, 12, 1 + i, 10 + i, 15))
+ilha.abrir_cerebro()
+QTest.qWait(300)
+janela = ilha.janela
+esperar(lambda: not janela.cerebro.mapa.relogio.isActive(), 15000)
+confere("o cérebro para de se mexer", janela.cerebro.mapa.relogio.isActive(), False)
+nos = janela.cerebro.mapa.g.nos
+qual = lambda nome: next(i for i, no in enumerate(nos) if no.nome == nome)  # noqa: E731
+fotos["cerebro"] = janela.grab().toImage()
+QTest.mouseClick(janela.cerebro.mapa, Qt.LeftButton, Qt.NoModifier, janela.cerebro.mapa._tela(qual("Horta Viva")).toPoint())
+confere("clique mostra os detalhes", (janela.cerebro.cartao.isVisible(), janela.cerebro.nome.text()), (True, "Horta Viva"))
+mapa = janela.cerebro.mapa
+confere("o cartão não cobre o ponto escolhido", mapa._tela(mapa.escolha).x() < janela.cerebro.cartao.x())
+janela.cerebro.campo.setText("euro")
+QTest.keyClick(janela.cerebro.campo, Qt.Key_Return)
+confere("busca chega à conversa", janela.cerebro.nome.text(), "Quanto está o euro?")
+antes = len(conversas.todas())
+janela.cerebro.tirar.click()
+confere("apagar pede segundo clique", len(conversas.todas()), antes)
+janela.cerebro.tirar.click()
+confere("apaga pelo cérebro", len(conversas.todas()), antes - 1)
+janela.cerebro.ligar.click()
+confere("liga guardar conversas", prefs["conversas"])
+janela.close()
+esperar(lambda: ilha.janela is None)
+confere("janela do cérebro fecha", ilha.janela, None)
+
 prefs["apresentado"] = False
 ilha.apresentar()
 assentar()
@@ -168,9 +229,10 @@ if "--imagens" in sys.argv:
         p.end()
         folha.save(str(arquivo))
     destino = RAIZ / "docs"
+    fotos["cerebro"].save(str(destino / "cerebro.png"))
     montar(destino / "ilha.png", ["ouvindo", "pensando", "clima", "memoria", "internet", "abrir", "digitar", "pergunta", "erro", "parada"], 2, 570, 125)
-    montar(destino / "configuracoes.png", [f"painel{i}" for i in range(4)], 2, 724, 550)
+    montar(destino / "configuracoes.png", [f"painel{i}" for i in (0, 1, 3, 5)], 2, 724, 550)
     montar(TEMP.parent / "jarvis-outras.png" if "--extra" in sys.argv else destino / "apresentacao.png",
-           ["apresentacao0", "apresentacao1", "apresentacao2", "painel4"] if "--extra" in sys.argv else ["apresentacao0", "apresentacao2"], 2, 724, 550)
+           ["apresentacao0", "apresentacao1", "apresentacao2", "painel7"] if "--extra" in sys.argv else ["apresentacao0", "apresentacao2"], 2, 724, 550)
 ilha.hide()
 fim()

@@ -1,7 +1,7 @@
 """O que o assistente pode fazer além de conversar.
 
 Cada ferramenta devolve ("fala", texto pronto), ("dados", material para o modelo
-resumir) ou ("pergunta", texto, continuação). Não há ferramenta para apagar
+resumir, resultados da internet se houver) ou ("pergunta", texto, continuação). Não há ferramenta para apagar
 arquivos nem para executar comandos livres, de propósito.
 """
 
@@ -17,9 +17,12 @@ import time
 import webbrowser
 from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 
+import cotacoes
+import localizacao
 import memoria
 import preferencias
 from textos import palavras as _palavras
@@ -50,6 +53,12 @@ CEU = {0: "céu limpo", 1: "céu quase limpo", 2: "parcialmente nublado", 3: "nu
 
 def previsao_do_tempo(cidade: str = "", dia: str = "hoje"):
     salva = preferencias.ler().get("cidade", "")
+    if not cidade.strip() and localizacao.ligada():
+        try:
+            aqui = localizacao.onde()
+            return "fala", _tempo({"name": aqui.cidade, "latitude": aqui.latitude, "longitude": aqui.longitude}, dia)
+        except localizacao.SemLocalizacao as erro:  # segue com a cidade salva
+            print("Localização:", erro)
     cidade = cidade.strip() or salva
     if not cidade:
         return "pergunta", "De qual cidade?", lambda resposta: previsao_do_tempo(nome_da_cidade(resposta), dia)
@@ -60,6 +69,10 @@ def previsao_do_tempo(cidade: str = "", dia: str = "hoje"):
     lugar = achados[0]
     if not salva:
         preferencias.guardar(cidade=lugar["name"])
+    return "fala", _tempo(lugar, dia)
+
+
+def _tempo(lugar: dict, dia: str) -> str:
     d = httpx.get("https://api.open-meteo.com/v1/forecast", timeout=10, params={
         "latitude": lugar["latitude"], "longitude": lugar["longitude"], "timezone": "auto", "forecast_days": 2,
         "current": "temperature_2m,weather_code",
@@ -72,7 +85,23 @@ def previsao_do_tempo(cidade: str = "", dia: str = "hoje"):
     else:
         agora = d["current"]
         inicio = f"Agora em {lugar['name']} faz {round(agora['temperature_2m'])} graus, {CEU.get(agora['weather_code'], 'tempo variável')}"
-    return "fala", f"{inicio}. Mínima de {minima} e máxima de {maxima} graus, com {chuva}% de chance de chuva."
+    return f"{inicio}. Mínima de {minima} e máxima de {maxima} graus, com {chuva}% de chance de chuva. Fonte: Open-Meteo."
+
+
+def onde_estou():
+    try:
+        l = localizacao.onde()
+    except localizacao.SemLocalizacao as erro:
+        return "fala", str(erro)
+    margem = f"{l.metros / 1000:.0f} km" if l.metros >= 1500 else f"{max(l.metros, 100):.0f} metros"
+    return "fala", f"Pelo Windows, você está em {l.nome}, com margem de erro de uns {margem}."
+
+
+def cotacao(moeda: str = "dolar", quantidade: str = "1"):
+    try:
+        return "fala", cotacoes.frase(moeda, float(quantidade))
+    except (LookupError, httpx.HTTPError):
+        return "fala", "Não consegui a cotação agora, e prefiro não chutar um valor."
 
 
 def nome_da_cidade(texto: str) -> str:
@@ -86,6 +115,11 @@ def definir_cidade(cidade: str = ""):
 
 
 def pesquisar_internet(busca: str = ""):
+    if preferencias.ler()["claude"]:
+        resposta = perguntar_ao_claude(busca)
+        if resposta[1] not in _falhas_do_claude:
+            return resposta
+        print("Claude não respondeu; pesquisa comum")
     from ddgs import DDGS
 
     achados = []
@@ -98,7 +132,35 @@ def pesquisar_internet(busca: str = ""):
             break
     if not achados:
         return "fala", "Não encontrei nada na internet sobre isso."
-    return "dados", "\n".join(f"- {a['title']}: {a['body'][:450]}" for a in achados)
+    achados = [{"titulo": a["title"], "texto": a["body"][:450], "site": (urlparse(a["href"]).hostname or "").removeprefix("www.")} for a in achados]
+    return "dados", "\n".join(f"- {a['titulo']} ({a['site']}): {a['texto']}" for a in achados), achados
+
+
+_falhas_do_claude: set[str] = set()
+parar_claude = lambda: False  # noqa: E731  (o assistente troca pelo clique que interrompe)
+
+
+def perguntar_ao_claude(texto: str = ""):
+    if not texto.strip():
+        return "pergunta", "O que você quer perguntar ao Claude?", perguntar_ao_claude
+    if not preferencias.ler()["claude"]:
+        return "fala", "O Claude está desligado. Você pode ligar nas configurações, na página Claude."
+    import claude
+
+    cidade = ""
+    if localizacao.ligada() and re.search(r"\b(perto|aqui|proxim\w+|minha (cidade|regiao)|na regiao)\b", simples(texto)):
+        try:
+            cidade = localizacao.onde().nome
+        except (localizacao.SemLocalizacao, httpx.HTTPError):
+            pass
+    try:
+        r = claude.perguntar(texto, cidade, parar_claude)
+    except claude.ErroClaude as erro:
+        _falhas_do_claude.add(str(erro))
+        return "fala", str(erro)
+    if r.fontes:
+        return "fala", f"{r.texto} Fonte: {', '.join(r.fontes)}."
+    return "fala", r.texto
 
 
 # ---------- arquivos (somente leitura) ----------
@@ -263,6 +325,15 @@ def abrir_memoria():
     return "fala", "Abrindo a minha memória."
 
 
+ao_abrir_cerebro = None  # a interface abre a janela
+
+
+def abrir_cerebro():
+    if ao_abrir_cerebro:
+        ao_abrir_cerebro()
+    return "fala", "Abrindo o meu cérebro."
+
+
 def _disse_sim(resposta: str) -> bool:
     r = simples(resposta)
     return bool(re.match(r"(sim|pode|confirmo|quero|isso|claro)\b", r)) and not re.search(r"\bnao\b", r)
@@ -290,8 +361,10 @@ def _comando_de_memoria(texto: str) -> tuple | None:
         return tentar(concluir_tarefa, m.group(1))
     if m := casa(r"(?:se )?(?:lembr[ae]r?|guard[ae]r?|memoriz[ae]r?|anot[ae]r?|grav[ae]r?)(?: a[ií]| isso| na mem[oó]ria| na sua mem[oó]ria)*(?: que\b|:)\s*(.*)"):
         return None if t.endswith("?") else tentar(lembrar, m.group(1))
-    if casa(r"(?:abr[aei]r?|mostr[ae]r?) (?:a |sua |a sua |minha )?(?:mem[oó]ria|segundo c[eé]rebro)$"):
+    if casa(r"(?:abr[aei]r?|mostr[ae]r?) (?:a |sua |a sua |minha )?(?:mem[oó]ria|notas)$"):
         return tentar(abrir_memoria)
+    if casa(r"(?:abr[aei]r?|mostr[ae]r?|ver) (?:o |seu |o seu |meu |o meu )?(?:segundo )?c[eé]rebro$"):
+        return tentar(abrir_cerebro)
     if m := casa(r"(?:esque[cç][ae]r?) (?:que |sobre |d[eoa] )?(.+)"):
         # "esquece isso" só vale para algo guardado agora; senão, é modo de falar.
         if simples(m.group(1)) == "isso" and _ultima is None:
@@ -483,6 +556,9 @@ _TODAS = [
     _f(musica, "Controla a música ou o vídeo que está tocando", acao="tocar, pausar, proxima ou anterior"),
     _f(computador, "Controla o computador", acao="desligar, reiniciar, bloquear, capturar tela, minimizar janelas ou cancelar desligamento"),
     _f(data_e_hora, "Data e hora atuais"),
+    _f(cotacao, "Cotação de moedas em reais", moeda="moeda", quantidade="quantidade"),
+    _f(onde_estou, "Cidade onde o computador está"),
+    _f(perguntar_ao_claude, "Pergunta ao Claude", texto="pergunta"),
 ]
 FUNCOES = {f.__name__: f for f, _ in _TODAS}
 # O modelo só recebe estas; o resto é acionado apenas por comando claro (comando_direto).
@@ -507,6 +583,14 @@ def comando_direto(texto: str) -> tuple | None:
         return tentar(previsao_do_tempo, local.group(1) if local else "", dia)
     if m := re.match(r"(?:minha cidade e|eu moro em|moro em)(?: a)? ([a-z ]+)$", t):
         return tentar(definir_cidade, m.group(1).title())
+
+    if pedido := cotacoes.pedido(texto):
+        return tentar(cotacao, pedido[0], str(pedido[1]))
+    if re.fullmatch(r"(onde (e que )?(eu )?(estou|to)|em que cidade (eu )?(estou|to)|qual (e )?(a )?minha localizacao)", t):
+        return tentar(onde_estou)
+    if m := re.match(r"\W*(?:(?:hey |ei |oi )?jarvis\W+)?(?:pergunt[ae]r?|ped[ei]|pe[cç]a|us[ae]) (?:para |pra |ao |o |a )?(?:o )?claude\b\W*(?:para |pra |que |se |sobre )?(.*)",
+                     texto.strip(), re.I | re.S):
+        return tentar(perguntar_ao_claude, m.group(1).strip())
 
     if re.search(r"cancel\w* (o )?(desligamento|reinicio)", t):
         return tentar(computador, "cancelar")
@@ -544,7 +628,23 @@ def comando_direto(texto: str) -> tuple | None:
         return tentar(pesquisar_internet, m.group(1) or m.group(2))
     if re.search(r"\b(meus|minhas|meu|nos) (arquivos?|documentos?|pastas?|anotacoes)\b", t):
         return tentar(procurar_arquivos, t)
-    return _pergunta_pessoal(t)
+    if (pessoal := _pergunta_pessoal(t)) is not None:
+        return pessoal
+    if pede_fato(t) and preferencias.ler()["internet"]:
+        return tentar(pesquisar_internet, texto.strip())
+    return None
+
+
+def pede_fato(t: str) -> bool:
+    """Pergunta de fato: vai direto à pesquisa, em vez de contar com a memória de um modelo pequeno."""
+    if re.search(r"\b(eu|meu|minha|meus|minhas|voce|seu|sua|faltam|falta)\b", t):
+        return False
+    return bool(re.match(
+        r"(quem (e|foi|sao|foram|ganhou|venceu|descobriu|inventou|criou|escreveu|pintou|matou|canta|dirigiu)\b"
+        r"|quando (foi|e|sera|nasceu|morreu|comeca|comecou|termina|estreia|lanca|joga)\b"
+        r"|em que ano\b|quant[ao]s (habitantes|estados|paises|pessoas|anos|gols|titulos)\b|quanto custa\b|onde (fica|nasceu)\b"
+        r"|qual (e |foi )?[ao] (capital|populacao|preco|valor|altura|presidente|prefeit\w+|governador\w*|resultado|placar|salario|temperatura d[oae])\b"
+        r"|(quais (sao )?)?(as )?(ultimas )?noticias\b)", t))
 
 
 def _pergunta_pessoal(t: str) -> tuple | None:
@@ -566,6 +666,8 @@ TAREFAS = {
     "abrir": ("abrir", "Abrindo…", "computador"), "fechar": ("abrir", "Fechando…", "computador"),
     "volume": ("volume", "Ajustando o volume…", "computador"), "musica": ("musica", "Controlando a música…", "computador"),
     "computador": ("computador", "Falando com o computador…", "computador"),
+    "cotacao": ("internet", "Consultando a cotação…", "internet"), "onde_estou": ("internet", "Vendo onde estamos…", "localizacao"),
+    "perguntar_ao_claude": ("pensando", "Perguntando ao Claude…", "internet"), "abrir_cerebro": ("memoria", "Abrindo o cérebro…", "memoria"),
     "data_e_hora": ("hora", "Vendo a hora…", ""), "definir_cidade": ("clima", "Guardando sua cidade…", ""),
     "lembrar": ("memoria", "Guardando na memória…", "memoria"), "anotar_ideia": ("memoria", "Anotando a ideia…", "memoria"),
     "anotar_diario": ("memoria", "Escrevendo no diário…", "memoria"), "anotar_tarefa": ("memoria", "Anotando a tarefa…", "memoria"),
@@ -574,10 +676,13 @@ TAREFAS = {
     "abrir_memoria": ("memoria", "Abrindo a memória…", "memoria"),
 }
 ao_usar = None  # a interface é avisada por aqui: ao_usar(desenho, texto)
+usada = ""  # última ferramenta chamada, para dar assunto à conversa guardada
 
 
 def tentar(funcao, *args, **kwargs) -> tuple:
-    desenho, aviso, permissao = TAREFAS.get(getattr(funcao, "__name__", ""), ("", "", ""))
+    global usada
+    usada = getattr(funcao, "__name__", "")
+    desenho, aviso, permissao = TAREFAS.get(usada, ("", "", ""))
     if permissao and not preferencias.ler()[permissao]:
         return "fala", "Isso está desligado nas permissões. Você pode ligar nas configurações."
     if desenho and ao_usar:
@@ -586,7 +691,9 @@ def tentar(funcao, *args, **kwargs) -> tuple:
         return funcao(*args, **kwargs)
     except httpx.HTTPError:
         return "fala", "Não consegui acessar a internet agora."
-    except Exception as erro:
+    except BaseException as erro:  # bibliotecas em Rust falham fora de Exception e derrubariam o Jarvis
+        if isinstance(erro, (KeyboardInterrupt, SystemExit)):
+            raise
         print("Falha em", getattr(funcao, "__name__", "ferramenta"), type(erro).__name__)  # sem o conteúdo, por privacidade
         return "fala", "Não consegui fazer isso agora."
 

@@ -14,7 +14,11 @@ PADRAO = {
     "voz": "pf_dora", "velocidade": 1.0, "tom": 1.0,
     "ouvir_nome": True, "ouvir_palmas": True, "sensibilidade_nome": 65, "palmas": {},
     "cidade": "", "cor": "azul",
-    "internet": True, "arquivos": True, "computador": True, "modelo_pronto": True,
+    "internet": True, "arquivos": True, "computador": True,
+    "localizacao": False, "claude": False, "conversas": False,  # só com a escolha da pessoa
+    "desempenho": "equilibrado", "liberar_em_jogos": True,
+    "tema": "preto", "cor_livre": "", "tamanho": 100, "lado": "centro", "borda": "topo", "opacidade": 100,
+    "ilha_minima": False, "animacoes": True,
     "memoria": True, "cofre": "",  # vazio = Documentos\\Jarvis
     "mistura": {"pf_dora": 50, "pm_alex": 50, "pm_santa": 0},
     "falar_digitado": False, "apresentado": False,

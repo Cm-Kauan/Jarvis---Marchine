@@ -7,7 +7,6 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "jarvis"))
-sys.path.append(str(RAIZ / "libs"))
 sys.stdout.reconfigure(encoding="utf-8")
 
 import preferencias  # noqa: E402

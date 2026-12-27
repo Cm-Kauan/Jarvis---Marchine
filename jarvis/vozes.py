@@ -1,12 +1,11 @@
 """Vozes do assistente, todas locais: Kokoro, misturas do Kokoro e Piper.
 
-O Piper roda direto no onnxruntime, com os fonemas do espeak que o Kokoro já usa.
+As duas famílias rodam direto no onnxruntime, com os fonemas do espeak.
 """
 
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import threading
 import unicodedata
@@ -40,8 +39,19 @@ _RESUMOS = {  # sha256 do modelo e da configuração
 }
 
 
-def _pasta():
-    return preferencias.pasta_modelos() / "piper"
+_KOKORO = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/"
+# Precisão completa: o de 8 bits levou o triplo do tempo, e o de 16 gerou som inválido em uma das misturas.
+_ARQUIVOS_KOKORO = {
+    "model.onnx": ("onnx/", "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb"),
+    "tokenizer.json": ("", "77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34"),
+    "pf_dora.bin": ("voices/", "3da7b5b2d91847ebf5646f57631af6ececae3c29a89cd300f06edf9aa6cfe9ee"),
+    "pm_alex.bin": ("voices/", "0175c753f59c54e7fd5a995bedef0c5ff2fb67e0043dd3dcb2ae74ec2acbeb2a"),
+    "pm_santa.bin": ("voices/", "8b012db3185778afe2e45a62cbad69db73021774fe68dda634bcc748a982eede"),
+}
+
+
+def _pasta(qual: str = "piper"):
+    return preferencias.pasta_modelos() / qual
 
 
 def instalada(codigo: str) -> bool:
@@ -51,42 +61,90 @@ def instalada(codigo: str) -> bool:
     return all((_pasta() / f"{nome}{fim}").exists() for fim in (".onnx", ".json"))
 
 
-def baixar(codigo: str, progresso=lambda parte: None) -> None:
-    """Baixa uma voz do Piper (63 MB) e confere se o arquivo chegou inteiro."""
+def baixar_arquivo(url: str, destino, resumo: str, progresso=lambda parte: None) -> None:
+    """Baixa e só põe no lugar se o arquivo chegou inteiro e é o esperado."""
     import httpx
 
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    temporario, conta, feito = destino.with_name(destino.name + ".parte"), hashlib.sha256(), 0
+    try:
+        with httpx.stream("GET", url, follow_redirects=True, timeout=60) as r, open(temporario, "wb") as saida:
+            r.raise_for_status()
+            total = int(r.headers.get("content-length", 0))
+            for pedaco in r.iter_bytes(1 << 18):
+                saida.write(pedaco)
+                conta.update(pedaco)
+                feito += len(pedaco)
+                if total:
+                    progresso(feito / total)
+        if conta.hexdigest() != resumo:
+            raise RuntimeError(f"O arquivo {destino.name} não confere")
+        temporario.replace(destino)
+    finally:
+        temporario.unlink(missing_ok=True)
+
+
+def baixar(codigo: str, progresso=lambda parte: None) -> None:
+    """Baixa uma voz do Piper (63 MB)."""
     nome = codigo.removeprefix("piper_")
-    _pasta().mkdir(parents=True, exist_ok=True)
     endereco = _ORIGEM.format(nome)
-    for url, fim, resumo in ((endereco + ".json", ".json", _RESUMOS[nome][1]), (endereco, ".onnx", _RESUMOS[nome][0])):
-        temporario, conta, feito = _pasta() / f"{nome}{fim}.parte", hashlib.sha256(), 0
-        try:
-            with httpx.stream("GET", url, follow_redirects=True, timeout=60) as r, open(temporario, "wb") as saida:
-                r.raise_for_status()
-                total = int(r.headers.get("content-length", 0))
-                for pedaco in r.iter_bytes(1 << 18):
-                    saida.write(pedaco)
-                    conta.update(pedaco)
-                    feito += len(pedaco)
-                    if total and fim == ".onnx":
-                        progresso(feito / total)
-            if conta.hexdigest() != resumo:
-                raise RuntimeError(f"O arquivo da voz {nome} não confere")
-            temporario.replace(_pasta() / f"{nome}{fim}")
-        finally:
-            temporario.unlink(missing_ok=True)
+    baixar_arquivo(endereco + ".json", _pasta() / f"{nome}.json", _RESUMOS[nome][1])
+    baixar_arquivo(endereco, _pasta() / f"{nome}.onnx", _RESUMOS[nome][0], progresso)
+
+
+def baixar_kokoro() -> None:
+    for nome, (pasta, resumo) in _ARQUIVOS_KOKORO.items():
+        if not (_pasta("kokoro") / nome).exists():
+            baixar_arquivo(f"{_KOKORO}{pasta}{nome}", _pasta("kokoro") / nome, resumo)
+
+
+def _abrir_rede(caminho, threads: int):
+    import onnxruntime as ort
+
+    opcoes = ort.SessionOptions()
+    opcoes.log_severity_level = 3
+    opcoes.intra_op_num_threads = threads
+    opcoes.enable_cpu_mem_arena = False  # 350 MB a menos de memória, por uns 10% a mais de tempo
+    opcoes.add_session_config_entry("session.intra_op.allow_spinning", "0")  # não gasta processador à toa entre frases
+    return ort.InferenceSession(str(caminho), opcoes, providers=["CPUExecutionProvider"])
+
+
+class Kokoro:
+    taxa = TAXA
+    MAXIMO = 500  # símbolos por vez; a rede aceita 510
+
+    def __init__(self, threads: int) -> None:
+        from misaki.espeak import EspeakG2P
+
+        pasta = _pasta("kokoro")
+        self._rede = _abrir_rede(pasta / "model.onnx", threads)
+        self._mapa = json.loads((pasta / "tokenizer.json").read_text(encoding="utf-8"))["model"]["vocab"]
+        self._fonemas = EspeakG2P(language="pt-br")
+        self._estilos = {v: np.fromfile(pasta / f"{v}.bin", np.float32).reshape(-1, 1, 256) for v in BASES}
+
+    def falar(self, frase: str, velocidade: float, receita: dict) -> np.ndarray:
+        ids = [self._mapa[c] for c in self._fonemas(frase)[0] if c in self._mapa]
+        total = sum(receita.values())
+        estilo = sum(self._estilos[v] * (p / total) for v, p in receita.items())
+        partes = []
+        for i in range(0, len(ids), self.MAXIMO):
+            trecho = ids[i:i + self.MAXIMO]
+            partes.append(self._rede.run(None, {
+                "input_ids": np.array([[0, *trecho, 0]], np.int64), "style": estilo[len(trecho)].astype(np.float32),
+                "speed": np.array([velocidade], np.float32)})[0].squeeze())
+        som = np.concatenate(partes) if partes else np.zeros(0, np.float32)
+        if not np.isfinite(som).all():
+            raise FloatingPointError("a voz gerou som inválido")  # a resposta continua na tela
+        return som
 
 
 class Piper:
-    def __init__(self, nome: str) -> None:
+    def __init__(self, nome: str, threads: int) -> None:
         import misaki.espeak  # noqa: F401  (aponta o phonemizer para o espeak que vem junto)
-        import onnxruntime as ort
         from phonemizer.backend import EspeakBackend
 
         self.config = json.loads((_pasta() / f"{nome}.json").read_text(encoding="utf-8"))
-        opcoes = ort.SessionOptions()
-        opcoes.log_severity_level = 3
-        self._rede = ort.InferenceSession(str(_pasta() / f"{nome}.onnx"), opcoes, providers=["CPUExecutionProvider"])
+        self._rede = _abrir_rede(_pasta() / f"{nome}.onnx", threads)
         self._fonemas = EspeakBackend(self.config["espeak"]["voice"], preserve_punctuation=True, with_stress=True,
                                       language_switch="remove-flags")
         self.taxa = self.config["audio"]["sample_rate"]
@@ -117,9 +175,9 @@ class Piper:
 class Sintetizador:
     """Transforma frases em som com a voz escolhida nas preferências."""
 
-    def __init__(self, sessao, kokoro) -> None:
-        self.sessao, self.kokoro = sessao, kokoro
-        self._piper: tuple[str, Piper] | None = None
+    def __init__(self, threads: int = 3) -> None:
+        self.threads = threads
+        self._aberta: tuple[str, object] | None = None  # só a voz em uso fica na memória
         self._trava = threading.Lock()
 
     def _receita(self, pref: dict) -> dict:
@@ -127,33 +185,20 @@ class Sintetizador:
         receita = {v: p for v, p in (receita or {}).items() if v in BASES and p > 0}
         return receita or {"pf_dora": 1}
 
-    def _voz_kokoro(self, receita: dict) -> str:
-        if len(receita) == 1:
-            return next(iter(receita))
-        partes = sorted(receita.items())
-        nome = "p_" + "_".join(f"{v}{p}" for v, p in partes)
-        canal = self.kokoro._ensure_pipeline("p")
-        if nome not in canal.voices:
-            for antiga in [n for n in canal.voices if n.startswith("p_")]:
-                del canal.voices[antiga]
-            total = sum(receita.values())
-            canal.voices[nome] = sum(canal.load_single_voice(v) * (p / total) for v, p in partes)
-        return nome
-
     def _gerar(self, frase: str, pref: dict, velocidade: float) -> tuple[np.ndarray, int]:
-        import soundfile as sf
-
         codigo = pref["voz"]
-        if codigo in VOZES and codigo.startswith("piper_") and instalada(codigo):
-            if self._piper is None or self._piper[0] != codigo:
-                self._piper = (codigo, Piper(codigo.removeprefix("piper_")))
-            piper = self._piper[1]
-            return piper.falar(frase, velocidade), piper.taxa
-        audio = self.sessao._synthesize(self.kokoro, frase, {
-            "output_format": "wav", "voice_id": self._voz_kokoro(self._receita(pref)), "speed": velocidade}).audio
-        if not audio:
-            return np.zeros(0, np.float32), TAXA
-        return sf.read(io.BytesIO(audio), dtype="float32")
+        do_piper = codigo in VOZES and codigo.startswith("piper_") and instalada(codigo)
+        motor = codigo if do_piper else "kokoro"
+        if self._aberta is None or self._aberta[0] != motor:
+            self._aberta = None
+            self._aberta = (motor, Piper(codigo.removeprefix("piper_"), self.threads) if do_piper else Kokoro(self.threads))
+        voz = self._aberta[1]
+        som = voz.falar(frase, velocidade) if do_piper else voz.falar(frase, velocidade, self._receita(pref))
+        return som, voz.taxa
+
+    def soltar(self) -> None:
+        with self._trava:
+            self._aberta = None
 
     def sintetizar(self, frase: str, pref: dict) -> np.ndarray:
         """Som em 24 kHz. O tom muda esticando o som; a velocidade compensa."""

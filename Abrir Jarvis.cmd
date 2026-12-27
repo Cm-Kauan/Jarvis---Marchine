@@ -1,2 +1,2 @@
 @echo off
-start "" "%LOCALAPPDATA%\OpenJarvis\src\.venv\Scripts\pythonw.exe" "%~dp0jarvis\ilha.pyw"
+start "" "%LOCALAPPDATA%\AssistenteVoz\ambiente\Scripts\pythonw.exe" "%~dp0jarvis\ilha.pyw"

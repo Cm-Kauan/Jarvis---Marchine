@@ -7,52 +7,17 @@ from pathlib import Path
 
 from PySide6.QtCore import Property, QPointF, QPropertyAnimation, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QColorDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QScrollArea, QSizePolicy, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
 import atalhos
+import cofre_chaves
 import desenhos
 import memoria
 import preferencias
+import temas
 import vozes
-
-CORES = {"azul": "#0A84FF", "roxo": "#BF5AF2", "verde": "#30D158", "laranja": "#FF9F0A", "rosa": "#FF375F"}
-
-
-def estilo(cor: str) -> str:
-    return f"""
-        * {{ font-family: 'Segoe UI Variable Text','Segoe UI'; font-size: 13px; color: #F2F2F7; background: transparent; }}
-        QToolTip {{ background: #2C2C2E; border: 1px solid #48484A; padding: 4px; }}
-        #titulo {{ font-size: 18px; font-weight: 600; }}
-        #grande {{ font-size: 24px; font-weight: 600; }}
-        #fraco {{ color: #A1A1A8; font-size: 12px; }}
-        #secao {{ color: #A1A1A8; font-size: 12px; font-weight: 600; }}
-        #cartao {{ background: #1C1C1E; border-radius: 12px; }}
-        QPushButton {{ background: #2C2C2E; border: 1px solid transparent; border-radius: 10px; padding: 8px 12px; }}
-        QPushButton:hover {{ background: #3A3A3C; }}
-        QPushButton:focus {{ border-color: {cor}; }}
-        QPushButton:checked {{ background: #3A3A3C; border-color: {cor}; }}
-        QPushButton:disabled {{ color: #6E6E73; }}
-        #principal {{ background: {cor}; color: {'black' if QColor(cor).lightnessF() > 0.5 and cor in ('#30D158', '#FF9F0A') else 'white'}; font-weight: 600; padding: 7px 16px; }}
-        #aba {{ background: transparent; color: #C7C7CC; padding: 9px 10px 9px 42px; text-align: left; }}
-        #aba:hover {{ background: #1C1C1E; }}
-        #aba:checked {{ background: #2C2C2E; color: white; border-color: transparent; font-weight: 600; }}
-        #aba:focus {{ border-color: {cor}; }}
-        #discreto {{ background: transparent; color: #A1A1A8; text-align: left; padding: 7px 10px; }}
-        #discreto:hover {{ background: #1C1C1E; color: white; }}
-        #voz {{ font-size: 12px; padding: 6px 2px; }}
-        #miudo {{ font-size: 12px; padding: 4px 9px; border-radius: 8px; }}
-        QLineEdit {{ background: #1C1C1E; border: 1px solid #48484A; border-radius: 9px; padding: 7px 10px; selection-background-color: {cor}; }}
-        QLineEdit:focus {{ border-color: {cor}; }}
-        QScrollArea {{ border: none; }}
-        QScrollBar:vertical {{ width: 6px; background: transparent; }}
-        QScrollBar::handle:vertical {{ background: #48484A; border-radius: 3px; min-height: 30px; }}
-        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
-        QSlider::groove:horizontal {{ height: 4px; background: #48484A; border-radius: 2px; }}
-        QSlider::sub-page:horizontal {{ background: {cor}; border-radius: 2px; }}
-        QSlider::handle:horizontal {{ width: 18px; height: 18px; margin: -7px 0; border-radius: 9px; background: white; }}
-    """
-
+from cerebro import Cerebro
 
 class Chave(QAbstractButton):
     """Botão de liga e desliga."""
@@ -85,7 +50,7 @@ class Chave(QAbstractButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(self.cor if self._x > 0.5 else "#3A3A3C"))
+        p.setBrush(QColor(self.cor if self._x > 0.5 else temas.tema(preferencias.ler())[5]))
         p.drawRoundedRect(QRectF(0, 1, 40, 22), 11, 11)
         p.setBrush(QColor("white"))
         p.drawEllipse(QRectF(3 + 16 * self._x, 3, 18, 18))
@@ -105,7 +70,7 @@ class Aba(QPushButton):
         super().paintEvent(e)
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        desenhos.desenhar(p, self.desenho, QPointF(22, self.height() / 2), 0.35, self.painel.cor if self.isChecked() else "#A1A1A8", 0.25, 0.6)
+        desenhos.desenhar(p, self.desenho, QPointF(22, self.height() / 2), 0.35, self.painel.cor if self.isChecked() else temas.tema(self.painel.p)[7], 0.25, 0.6)
 
 
 class Lembrete(QFrame):
@@ -166,7 +131,7 @@ class PaginaMemoria(QWidget):
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(10)
-        v.addLayout(painel._chave("Usar a memória", "Só guarda o que você pedir: “lembra que…”", "memoria"))
+        v.addLayout(painel._chave("Usar a memória", "Lembranças: “lembra que…”, “anota uma ideia…”", "memoria"))
         linha = QHBoxLayout()
         self.campo = QLineEdit()
         self.campo.setPlaceholderText("Buscar ou escrever algo novo")
@@ -269,6 +234,8 @@ class Painel(QWidget):
     pausar = Signal()
     sair = Signal()
     mudou = Signal(str)
+    cerebro = Signal()
+    testou = Signal(str)
     baixou = Signal(str, float, str)  # voz, parte já baixada, erro
 
     def __init__(self, dono: QWidget) -> None:
@@ -277,7 +244,7 @@ class Painel(QWidget):
 
     def montar(self) -> None:
         self.p = preferencias.ler()
-        self.cor = CORES.get(self.p["cor"], CORES["azul"])
+        self.cor = temas.cor(self.p)
         self._estilo()
         fora = QHBoxLayout(self)
         fora.setContentsMargins(16, 20, 22, 20)
@@ -291,7 +258,8 @@ class Painel(QWidget):
         lado.addWidget(titulo)
         self.paginas, self.abas = QStackedWidget(), QButtonGroup(self)
         for i, (nome, desenho, pagina) in enumerate((
-                ("Voz", "ondas", self._voz()), ("Memória", "memoria", PaginaMemoria(self)), ("Chamada", "palmas", self._chamada()),
+                ("Voz", "ondas", self._voz()), ("Memória", "memoria", PaginaMemoria(self)), ("Cérebro", "internet", self._cerebro()),
+                ("Aparência", "abrir", self._aparencia()), ("Chamada", "palmas", self._chamada()), ("Claude", "pensando", self._claude()),
                 ("Permissões", "cadeado", self._permissoes()), ("Geral", "engrenagem", self._geral()))):
             aba = Aba(nome, desenho, self)
             aba.setChecked(i == 0)
@@ -331,20 +299,22 @@ class Painel(QWidget):
         self.nome_pagina.setText(self.abas.button(pagina).text())
 
     def _estilo(self) -> None:
-        self.setStyleSheet(estilo(self.cor))
+        desenhos.BRANCO = QColor(temas.tema(self.p)[6])
+        self.setStyleSheet(temas.estilo(self.p))
 
     # ---------- peças ----------
     def _salvar(self, chave: str, valor) -> None:
         self.p[chave] = valor
         preferencias.guardar(**{chave: valor})
-        if chave == "cor":
-            self.cor = CORES[valor]
+        if chave in ("cor", "cor_livre", "tema"):
+            self.cor = temas.cor(self.p)
             self._estilo()
             for c in self.findChildren(Chave):
                 c.cor = self.cor
                 c.update()
             for a in self.findChildren(Aba):
                 a.update()
+            self._pintar_cor_livre()
         self.mudou.emit(chave)
 
     @staticmethod
@@ -391,7 +361,168 @@ class Painel(QWidget):
             h.addWidget(w)
         return h
 
+    def _escolha(self, texto: str, ajuda: str, chave: str, opcoes: dict[str, str]) -> QHBoxLayout:
+        """Botões lado a lado, um ligado por vez."""
+        caixa, grupo = QWidget(), QButtonGroup(self)
+        h = QHBoxLayout(caixa)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(5)
+        for codigo, nome in opcoes.items():
+            b = QPushButton(nome)
+            b.setObjectName("miudo")
+            b.setCheckable(True)
+            b.setChecked(self.p[chave] == codigo)
+            b.setAccessibleName(f"{texto}: {nome}")
+            b.clicked.connect(lambda _, c=codigo: self._salvar(chave, c))
+            grupo.addButton(b)
+            h.addWidget(b)
+        return self._linha(texto, ajuda, caixa)
+
+    @staticmethod
+    def _rolavel(w: QWidget) -> QScrollArea:
+        rolagem = QScrollArea()
+        rolagem.setWidgetResizable(True)
+        rolagem.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        w.layout().setContentsMargins(0, 0, 8, 0)
+        rolagem.setWidget(w)
+        return rolagem
+
+    @staticmethod
+    def _nota(texto: str) -> QLabel:
+        r = QLabel(texto)
+        r.setObjectName("fraco")
+        r.setWordWrap(True)
+        return r
+
     # ---------- páginas ----------
+    def _cerebro(self) -> QWidget:
+        c = Cerebro()
+        c.abrir_janela.connect(self.cerebro)
+        c.ligar_conversas.connect(lambda: (self._salvar("conversas", True), c._contar()))
+        return c
+
+    def _aparencia(self) -> QWidget:
+        w, v = self._pagina()
+        v.addLayout(self._escolha("Tema", "", "tema", temas.NOMES))
+        paleta, grupo = QWidget(), QButtonGroup(w)
+        g = QHBoxLayout(paleta)
+        g.setContentsMargins(0, 0, 0, 0)
+        g.setSpacing(7)
+        for nome, cor in temas.CORES.items():
+            b = self._bolinha(nome, cor)
+            b.clicked.connect(lambda _, n=nome: self._salvar("cor", n))
+            grupo.addButton(b)
+            g.addWidget(b)
+        self.cor_livre = self._bolinha("livre", "")
+        self.cor_livre.setText("+")
+        self.cor_livre.setToolTip("Escolher outra cor")
+        self.cor_livre.clicked.connect(self._escolher_cor)
+        grupo.addButton(self.cor_livre)
+        g.addWidget(self.cor_livre)
+        self._pintar_cor_livre()
+        v.addLayout(self._linha("Cor", "", paleta))
+        v.addLayout(self._escolha("Lugar na tela", "", "lado", {"esquerda": "Esquerda", "centro": "Centro", "direita": "Direita"}))
+        v.addLayout(self._escolha("Altura na tela", "", "borda", {"topo": "Em cima", "base": "Embaixo"}))
+        v.addLayout(self._regua("Tamanho", self.p["tamanho"], 80, 130, lambda n: self._salvar("tamanho", n)))
+        v.addLayout(self._regua("Opacidade", self.p["opacidade"], 30, 100, lambda n: self._salvar("opacidade", n)))
+        v.addWidget(self._nota("A opacidade vale para a ilha parada, sem o mouse em cima."))
+        v.addLayout(self._chave("Ilha mínima", "Parada, vira só um traço; o mouse abre", "ilha_minima"))
+        v.addLayout(self._chave("Animações", "Desligadas, gastam menos processador", "animacoes"))
+        v.addStretch()
+        return self._rolavel(w)
+
+    def _bolinha(self, nome: str, cor: str) -> QPushButton:
+        b = QPushButton()
+        b.setCheckable(True)
+        b.setChecked(self.p["cor"] == nome)
+        b.setToolTip(nome.capitalize())
+        b.setAccessibleName(f"Cor {nome}")
+        b.setFixedSize(26, 26)
+        if cor:
+            self._pintar(b, cor)
+        return b
+
+    def _pintar(self, b: QPushButton, cor: str) -> None:
+        anel = temas.tema(self.p)[6]
+        b.setStyleSheet(f"QPushButton{{background:{cor};color:{temas.tinta_sobre(cor)};border-radius:13px;padding:0;border:2px solid transparent}}"
+                        f"QPushButton:checked,QPushButton:focus{{border-color:{anel}}}")
+
+    def _pintar_cor_livre(self) -> None:
+        for b in self.cor_livre.parentWidget().findChildren(QPushButton) if self.cor_livre.parentWidget() else ():
+            nome = b.accessibleName().removeprefix("Cor ")
+            if nome in temas.CORES:
+                self._pintar(b, temas.CORES[nome])
+        self._pintar(self.cor_livre, self.p["cor_livre"] or temas.tema(self.p)[3])
+
+    def _escolher_cor(self) -> None:
+        cor = QColorDialog.getColor(QColor(self.p["cor_livre"] or self.cor), self.window(), "Cor do Jarvis")
+        if cor.isValid():
+            self._salvar("cor_livre", cor.name())
+            self._salvar("cor", "livre")
+        for b in self.cor_livre.group().buttons():
+            b.setChecked(b.accessibleName() == f"Cor {self.p['cor']}")
+
+    def _claude(self) -> QWidget:
+        w, v = self._pagina()
+        v.addWidget(self._nota("Com o Claude, as pesquisas ficam melhores e você pode pedir “pergunta ao Claude…”. Sem ele, o Jarvis pesquisa sozinho."))
+        v.addLayout(self._chave("Usar o Claude nas pesquisas", "Envia só a sua pergunta; nunca a memória nem os arquivos", "claude"))
+        linha = QHBoxLayout()
+        self.chave = QLineEdit()
+        self.chave.setEchoMode(QLineEdit.Password)
+        self.chave.setPlaceholderText("Cole aqui a chave da API")
+        self.chave.setAccessibleName("Chave da API do Claude")
+        self.chave.returnPressed.connect(self._guardar_chave)
+        guardar, tirar = QPushButton("Guardar"), QPushButton("Remover")
+        guardar.clicked.connect(self._guardar_chave)
+        tirar.clicked.connect(self._remover_chave)
+        for p in (self.chave, guardar, tirar):
+            linha.addWidget(p, 1 if p is self.chave else 0)
+        v.addLayout(linha)
+        self.testar = QPushButton("Testar conexão")
+        self.testar.clicked.connect(self._testar_claude)
+        v.addWidget(self.testar)
+        self.aviso_claude = self._nota("Há uma chave guardada." if cofre_chaves.ler() else "Nenhuma chave guardada aqui.")
+        v.addWidget(self.aviso_claude)
+        self.testou.connect(lambda texto: (self.aviso_claude.setText(texto), self.testar.setEnabled(True)))
+        v.addWidget(self._nota("A chave é criada em platform.claude.com e fica no Gerenciador de Credenciais do Windows. O uso é cobrado pela "
+                               "Anthropic, à parte da assinatura do Claude. Quem já entrou com “ant auth login” não precisa de chave."))
+        v.addStretch()
+        return self._rolavel(w)
+
+    def _guardar_chave(self) -> None:
+        chave = self.chave.text().strip()
+        if not chave:
+            return
+        try:
+            cofre_chaves.guardar(chave)
+            self.chave.clear()
+            self.aviso_claude.setText("Chave guardada. Use “Testar conexão” para conferir.")
+        except OSError:
+            self.aviso_claude.setText("O Windows não deixou guardar a chave.")
+
+    def _remover_chave(self) -> None:
+        cofre_chaves.apagar()
+        self.chave.clear()
+        self.aviso_claude.setText("Chave removida deste computador.")
+
+    def _testar_claude(self) -> None:
+        self.testar.setEnabled(False)
+        self.aviso_claude.setText("Testando…")
+
+        def testar() -> None:
+            try:
+                import claude
+
+                resultado = claude.testar()
+            except Exception as erro:
+                resultado = f"Não consegui testar ({type(erro).__name__})."
+            try:
+                self.testou.emit(resultado)
+            except RuntimeError:  # o painel foi fechado
+                pass
+
+        threading.Thread(target=testar, daemon=True).start()
+
     def _voz(self) -> QWidget:
         w, v = self._pagina()
         self.cartoes, grupo, grade = {}, QButtonGroup(w), QGridLayout()
@@ -432,12 +563,7 @@ class Painel(QWidget):
         v.addWidget(ouvir)
         v.addLayout(self._chave("Falar quando eu digitar", "Desligado, a resposta aparece só na tela", "falar_digitado"))
         v.addStretch()
-        rolagem = QScrollArea()
-        rolagem.setWidgetResizable(True)
-        rolagem.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        v.setContentsMargins(0, 0, 8, 0)
-        rolagem.setWidget(w)
-        return rolagem
+        return self._rolavel(w)
 
     def _rotular_voz(self, codigo: str, estado: str = "") -> None:
         nome, tipo, _ = vozes.VOZES[codigo]
@@ -498,9 +624,11 @@ class Painel(QWidget):
 
     def _permissoes(self) -> QWidget:
         w, v = self._pagina()
-        v.addLayout(self._chave("Usar a internet", "Clima e pesquisas; envia só o termo ou a cidade", "internet"))
+        v.addLayout(self._chave("Usar a internet", "Clima, cotações e pesquisas; envia só o termo ou a cidade", "internet"))
+        v.addLayout(self._chave("Usar minha localização", "Para o clima e o que está perto; vem do Windows", "localizacao"))
         v.addLayout(self._chave("Ler meus arquivos", "Documentos, Área de Trabalho e Downloads", "arquivos"))
         v.addLayout(self._chave("Controlar o computador", "Aplicativos, volume, música e desligar", "computador"))
+        v.addLayout(self._chave("Guardar as conversas", "O texto fica no seu computador e alimenta o cérebro", "conversas"))
         v.addStretch()
         return w
 
@@ -514,24 +642,10 @@ class Painel(QWidget):
         inicio = Chave(atalhos.inicia_com_windows(), self.cor)
         inicio.toggled.connect(atalhos.iniciar_com_windows)
         v.addLayout(self._linha("Iniciar com o Windows", "", inicio))
-        v.addLayout(self._chave("Modelo sempre pronto", "Desligado, libera a placa, mas demora a acordar", "modelo_pronto"))
-        paleta, grupo = QWidget(), QButtonGroup(w)
-        g = QGridLayout(paleta)
-        g.setContentsMargins(0, 0, 0, 0)
-        g.setSpacing(8)
-        for i, (nome, cor) in enumerate(CORES.items()):
-            b = QPushButton()
-            b.setCheckable(True)
-            b.setChecked(self.p["cor"] == nome)
-            b.setToolTip(nome.capitalize())
-            b.setAccessibleName(f"Cor {nome}")
-            b.setFixedSize(26, 26)
-            b.setStyleSheet(f"QPushButton{{background:{cor};border-radius:13px;padding:0;border:2px solid transparent}}"
-                            "QPushButton:checked,QPushButton:focus{border-color:white}")
-            b.clicked.connect(lambda _, n=nome: self._salvar("cor", n))
-            grupo.addButton(b)
-            g.addWidget(b, 0, i)
-        v.addLayout(self._linha("Cor", "", paleta))
+        v.addLayout(self._escolha("Desempenho", "", "desempenho", {"economico": "Econômico", "equilibrado": "Equilibrado", "rapido": "Rápido"}))
+        v.addWidget(self._nota("Econômico libera a placa de vídeo após 2 minutos parado e Equilibrado, após 30; depois disso, a primeira "
+                               "resposta demora mais. Rápido deixa tudo carregado."))
+        v.addLayout(self._chave("Sair da frente em tela cheia", "Libera a placa quando há um jogo ou vídeo em tela cheia", "liberar_em_jogos"))
         rever = QPushButton("Ver a apresentação de novo")
         rever.clicked.connect(self.apresentar)
         v.addWidget(rever)

@@ -12,24 +12,23 @@ import preferencias
 PASTA = preferencias.pasta_modelos()
 os.environ["HF_HOME"] = str(PASTA / "huggingface")
 
-import httpx  # noqa: E402
 from huggingface_hub import snapshot_download  # noqa: E402
 
 import vozes  # noqa: E402
 
 CHAMADA = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/"
+RESUMOS = {
+    "melspectrogram.onnx": "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f",
+    "embedding_model.onnx": "70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f",
+    "hey_jarvis_v0.1.onnx": "94a13cfe60075b132f6a472e7e462e8123ee70861bc3fb58434a73712ee0d2cb",
+}
 
 print("Pasta dos modelos:", PASTA)
 snapshot_download("Systran/faster-whisper-small", token=False)
-snapshot_download("hexgrad/Kokoro-82M", token=False, allow_patterns=[
-    "config.json", "kokoro-v1_0.pth", "voices/pf_dora.pt", "voices/pm_alex.pt", "voices/pm_santa.pt"])
-(PASTA / "wakeword").mkdir(parents=True, exist_ok=True)
-for nome in ("melspectrogram.onnx", "embedding_model.onnx", "hey_jarvis_v0.1.onnx"):
-    destino = PASTA / "wakeword" / nome
-    if not destino.exists():
-        resposta = httpx.get(CHAMADA + nome, follow_redirects=True, timeout=120)
-        resposta.raise_for_status()
-        destino.write_bytes(resposta.content)
+vozes.baixar_kokoro()
+for nome, resumo in RESUMOS.items():
+    if not (PASTA / "wakeword" / nome).exists():
+        vozes.baixar_arquivo(CHAMADA + nome, PASTA / "wakeword" / nome, resumo)
 if "--todas-as-vozes" in sys.argv:
     for codigo in vozes.VOZES:
         if not vozes.instalada(codigo):

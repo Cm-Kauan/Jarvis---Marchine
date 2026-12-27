@@ -11,7 +11,7 @@ import math
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 
-BRANCO = QColor("#F2F2F7")
+BRANCO = QColor("#F2F2F7")  # traço principal; em tema claro fica escuro
 
 
 def _caneta(p: QPainter, cor, grossura: float = 2.0) -> None:

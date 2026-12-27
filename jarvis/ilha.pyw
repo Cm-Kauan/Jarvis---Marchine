@@ -8,7 +8,6 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
-sys.path.append(str(AQUI.parent / "libs"))
 
 import preferencias  # noqa: E402
 
@@ -17,14 +16,16 @@ if sys.stdout is None or sys.stderr is None:  # aberto sem janela preta
     # Só avisos e erros; recomeça a cada abertura.
     sys.stdout = sys.stderr = open(preferencias.DADOS / "registro.txt", "w", encoding="utf-8", buffering=1)
 
-import torch  # noqa: F401,E402  (precisa vir antes do Qt no Windows)
 from PySide6.QtCore import QEasingCurve, QLockFile, QObject, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal  # noqa: E402
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLineEdit, QMenu, QMessageBox, QWidget  # noqa: E402
 
+import desempenho  # noqa: E402
 import desenhos  # noqa: E402
+import temas  # noqa: E402
 from apresentacao import Apresentacao  # noqa: E402
-from painel import CORES, Painel, estilo  # noqa: E402
+from cerebro import JanelaCerebro  # noqa: E402
+from painel import Painel  # noqa: E402
 
 LARGURA, ALTURA, TOPO = 740, 560, 10
 PAINEL = (700, 530)
@@ -38,6 +39,7 @@ class Ponte(QObject):
 
     estado = Signal(str, str, str)
     volume = Signal(float)
+    cerebro = Signal()
 
 
 class Ilha(QWidget):
@@ -56,22 +58,40 @@ class Ilha(QWidget):
         self.dica = ""  # pergunta mostrada acima do campo
         self.sobre = False
         self.estado, self.texto, self.tarefa = "carregando", "Iniciando", "pensando"
-        self.cor = CORES.get(preferencias.ler()["cor"], CORES["azul"])
+        self.janela: JanelaCerebro | None = None
+        self._ler_aparencia()
         self.nivel = self.alvo = self.tempo = self.desde = 0.0
         self.w, self.h = 60.0, 30.0
-        self.anim = QVariantAnimation(self, duration=420, startValue=0.0, endValue=1.0)
+        self.anim = QVariantAnimation(self, duration=420 if self.p["animacoes"] else 1, startValue=0.0, endValue=1.0)
         self.anim.valueChanged.connect(self._crescer)
         self.anim.finished.connect(self._chegou)
-        self.relogio = QTimer(self, interval=16)
+        self.relogio = QTimer(self, interval=33 if self.p["animacoes"] else 120)
         self.relogio.timeout.connect(self._quadro)
         QGuiApplication.primaryScreen().geometryChanged.connect(self.posicionar)
         self.posicionar()
         self.relogio.start()
         self._ajustar()
 
+    def _ler_aparencia(self) -> None:
+        self.p = preferencias.ler()
+        self.cor, self.tema = temas.cor(self.p), temas.tema(self.p)
+        desenhos.BRANCO = QColor(self.tema[6])
+
     def posicionar(self, *_) -> None:
-        tela = QGuiApplication.primaryScreen().geometry()
-        self.move(tela.center().x() - LARGURA // 2, tela.top() + TOPO)
+        tela = QGuiApplication.primaryScreen()
+        g = tela.geometry() if self.p["borda"] == "topo" else tela.availableGeometry()  # embaixo, fica acima da barra
+        x = {"esquerda": g.left() + TOPO, "direita": g.right() - LARGURA - TOPO}.get(self.p["lado"], g.center().x() - LARGURA // 2)
+        self.move(x, g.top() + TOPO if self.p["borda"] == "topo" else g.bottom() - ALTURA - TOPO)
+
+    @property
+    def escala(self) -> float:
+        return 1.0 if self.painel is not None else self.p["tamanho"] / 100
+
+    def _area(self, w: float, h: float) -> QRectF:
+        """Onde a ilha de tamanho w x h fica na janela, antes da escala."""
+        e = self.escala
+        x = {"esquerda": 1, "direita": LARGURA / e - w - 1}.get(self.p["lado"], (LARGURA / e - w) / 2)
+        return QRectF(x, 1 if self.p["borda"] == "topo" else ALTURA / e - h - 1, w, h)
 
     # ---------- estados ----------
     def mudar(self, estado: str, texto: str, tarefa: str = "") -> None:
@@ -106,7 +126,7 @@ class Ilha(QWidget):
         if self.campo is not None:
             return 460, 54 + self._altura_da_dica()
         if self.estado in PARADOS:
-            return (336, 46) if self.sobre else (96, 28)
+            return (336, 46) if self.sobre else (72, 12) if self.p["ilha_minima"] else (96, 28)
         if self.estado == "carregando":
             return 160, 36
         medida = QFontMetrics(self.fonte).boundingRect(0, 0, TEXTO_MAXIMO, 1000, Qt.TextWordWrap, self._frase())
@@ -131,24 +151,29 @@ class Ilha(QWidget):
         self.alvo = nivel
 
     def _quadro(self) -> None:
-        self.tempo += 0.016
-        self.nivel += (self.alvo - self.nivel) * 0.25
-        self.update()
+        self.tempo += self.relogio.interval() / 1000
+        self.nivel += (self.alvo - self.nivel) * 0.45
+        if self.painel is None:  # só a parte da ilha: redesenhar a janela toda pesava à toa
+            e, r = self.escala, self._area(self.w, self.h)
+            self.update(QRectF(r.x() * e, r.y() * e, r.width() * e, r.height() * e).toAlignedRect().adjusted(-3, -3, 3, 3))
 
     # ---------- desenho ----------
     def paintEvent(self, _) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF((LARGURA - self.w) / 2, 1, self.w, self.h)
+        r = self._area(self.w, self.h)
+        p.scale(self.escala, self.escala)
+        if self.estado in PARADOS and not self.sobre and self.painel is None and self.campo is None:
+            p.setOpacity(self.p["opacidade"] / 100)
         raio = min(self.h / 2, 32)
         forma = QPainterPath()
         forma.addRoundedRect(r, raio, raio)
         fundo = QLinearGradient(r.topLeft(), r.bottomLeft())
-        fundo.setColorAt(0, QColor("#000000"))
-        fundo.setColorAt(1, QColor("#0E0E11"))
+        fundo.setColorAt(0, QColor(self.tema[0]))
+        fundo.setColorAt(1, QColor(self.tema[1]))
         p.fillPath(forma, fundo)
         ativa = self.estado not in PARADOS and self.estado != "carregando" and self.painel is None
-        borda = QColor(self.cor if ativa else "white")
+        borda = QColor(self.cor if ativa else self.tema[6])
         borda.setAlphaF(0.35 + 0.45 * self.nivel if ativa else 0.15)
         p.setPen(QPen(borda, 1.4 if ativa else 1))
         p.drawPath(forma)
@@ -173,14 +198,17 @@ class Ilha(QWidget):
             acordado = self.estado == "dormindo"
             p.setPen(Qt.NoPen)
             p.setBrush(QColor("#30D158" if acordado else "#8E8E93"))
+            if self.h < 20:  # ilha mínima: um traço da cor do estado
+                p.drawRoundedRect(QRectF(r.center().x() - 14, meio - 1.5, 28, 3), 1.5, 1.5)
+                return
             if self.w < 200:
                 p.drawEllipse(QRectF(r.right() - 20, meio - 3.5, 7, 7))
                 return
             p.drawEllipse(QRectF(r.left() + 20, meio - 4, 8, 8))
             self._escrever(p, r.adjusted(40, 0, -88, 0), "Clique ou diga “Hey Jarvis”" if acordado else "Pausado. Clique para voltar")
-            desenhos.desenhar(p, "engrenagem", QPointF(r.right() - 28, meio), self.tempo if self._alvo_mouse == "ajustes" else 0, "#D1D1D6")
+            desenhos.desenhar(p, "engrenagem", QPointF(r.right() - 28, meio), self.tempo if self._alvo_mouse == "ajustes" else 0, self.tema[7])
             if acordado:
-                desenhos.desenhar(p, "teclado", QPointF(r.right() - 64, meio), 0, "#FFFFFF" if self._alvo_mouse == "teclado" else "#D1D1D6", 0, 0.75)
+                desenhos.desenhar(p, "teclado", QPointF(r.right() - 64, meio), 0, self.tema[6] if self._alvo_mouse == "teclado" else self.tema[7], 0, 0.75)
             return
         if self.estado == "carregando":
             desenhos.desenhar(p, "pensando", QPointF(r.left() + 26, meio), self.tempo, self.cor, 0, 0.7)
@@ -206,7 +234,9 @@ class Ilha(QWidget):
         p.setPen(Qt.NoPen)
         for i in range(4):
             traco = QRectF(x0 + i * (largo + vao), r.bottom() - 12, largo, 3)
-            p.setBrush(QColor(255, 255, 255, 45))
+            fraca = QColor(self.tema[6])
+            fraca.setAlpha(45)
+            p.setBrush(fraca)
             p.drawRoundedRect(traco, 1.5, 1.5)
             if i < atual or self.estado == "feito":
                 p.setBrush(QColor(self.cor))
@@ -221,7 +251,7 @@ class Ilha(QWidget):
 
     def _escrever(self, p: QPainter, area: QRectF, texto: str) -> None:
         p.setFont(self.fonte)
-        p.setPen(QColor("#F2F2F7"))
+        p.setPen(QColor(self.tema[6]))
         p.drawText(area, Qt.AlignVCenter | Qt.AlignLeft | Qt.TextWordWrap, texto)
 
     # ---------- mouse ----------
@@ -230,7 +260,7 @@ class Ilha(QWidget):
     def _sobre_botao(self, pos) -> str:
         if self.estado not in PARADOS or self.w <= 200 or self.painel is not None or self.campo is not None:
             return ""
-        distancia = (LARGURA + self.w) / 2 - pos.x()
+        distancia = self._area(self.w, self.h).right() - pos.x() / self.escala
         return "ajustes" if distancia < 46 else "teclado" if distancia < 84 and self.estado == "dormindo" else ""
 
     def enterEvent(self, _) -> None:
@@ -272,6 +302,7 @@ class Ilha(QWidget):
         if self.assistente is not None and self.estado == "dormindo":
             menu.addAction("Digitar", self.digitar)
         menu.addAction("Configurações", self.abrir_painel)
+        menu.addAction("Cérebro", self.abrir_cerebro)
         if self.assistente is not None:
             pausado = self.assistente.pausado.is_set()
             menu.addAction("Voltar a ouvir" if pausado else "Pausar", self._pausar)
@@ -284,11 +315,12 @@ class Ilha(QWidget):
             return
         self.dica = dica or ""
         c = self.campo = QLineEdit(self)
-        c.setStyleSheet(estilo(self.cor) + "QLineEdit { border: none; background: transparent; font-size: 14px; }")
+        c.setStyleSheet(temas.estilo(self.p) + f"QLineEdit {{ border: none; background: transparent; font-size: {round(14 * self.escala)}px; }}")
         c.setPlaceholderText("Sua resposta" if dica else "Escreva para o Jarvis e aperte Enter")
         c.setAccessibleName("Escrever para o Jarvis")
         c.setMaxLength(500)
-        c.setGeometry((LARGURA - 460) // 2 + 54, 8 + self._altura_da_dica(), 390, 40)
+        e, r = self.escala, self._area(*self._tamanho())
+        c.setGeometry(round((r.left() + 54) * e), round((r.bottom() - 47) * e), round(390 * e), round(40 * e))
         c.hide()
         c.returnPressed.connect(self._enviar, Qt.QueuedConnection)  # recria a janela: só depois da tecla
         self._aceitar_teclado(True)
@@ -322,18 +354,41 @@ class Ilha(QWidget):
         if sim:
             self.activateWindow()
 
+    def _trocar_escala(self, vezes: float) -> None:
+        """O painel não muda de tamanho; isto evita um salto na passagem da ilha para ele."""
+        self.w, self.h = self.w * vezes, self.h * vezes
+
+    def abrir_cerebro(self) -> None:
+        if self.janela is None:
+            self.janela = JanelaCerebro()
+            self.janela.fechou.connect(self._cerebro_fechou)
+            self.janela.cerebro.ligar_conversas.connect(self._ligar_conversas)
+            self.janela.show()
+        self.janela.raise_()
+        self.janela.activateWindow()
+
+    def _cerebro_fechou(self) -> None:
+        self.janela = None
+
+    def _ligar_conversas(self) -> None:
+        preferencias.guardar(conversas=True)
+        self._mudou("conversas")
+        self.janela.cerebro._contar()
+
     def abrir_painel(self, pagina: int = 0) -> None:
         if self.painel is not None:
             return
         self.parar_de_digitar()
+        self._trocar_escala(self.p["tamanho"] / 100)
         n = self.painel = Painel(self)
         n.ir(pagina)
-        n.setGeometry((LARGURA - PAINEL[0]) // 2, 1, *PAINEL)
+        n.setGeometry(self._area(*PAINEL).toRect())
         n.hide()
         n.fechar.connect(self.fechar_painel, Qt.QueuedConnection)
         n.sair.connect(QApplication.quit)
         n.pausar.connect(lambda: (self.fechar_painel(), self._pausar()))
         n.mudou.connect(self._mudou)
+        n.cerebro.connect(lambda: (self.fechar_painel(), self.abrir_cerebro()), Qt.QueuedConnection)
         n.provar_voz.connect(lambda: self.assistente and self.assistente.pedir("provar_voz"))
         n.apresentar.connect(lambda: (self.fechar_painel(), self.apresentar()))
         n.calibrar.connect(lambda: (self.fechar_painel(), self.assistente and self.assistente.pedir("calibrar_palmas")))
@@ -342,8 +397,9 @@ class Ilha(QWidget):
 
     def apresentar(self) -> None:
         self.parar_de_digitar()
+        self._trocar_escala(self.p["tamanho"] / 100)
         n = self.painel = Apresentacao(self)
-        n.setGeometry((LARGURA - PAINEL[0]) // 2, 1, *PAINEL)
+        n.setGeometry(self._area(*PAINEL).toRect())
         n.hide()
         n.fechar.connect(self.fechar_painel, Qt.QueuedConnection)
         self._aceitar_teclado(True)
@@ -356,6 +412,7 @@ class Ilha(QWidget):
         self.painel.hide()
         self.painel.deleteLater()
         self.painel = None
+        self._trocar_escala(100 / self.p["tamanho"])
         self.sobre = False
         self._aceitar_teclado(False)
         self._ajustar()
@@ -366,8 +423,14 @@ class Ilha(QWidget):
             QTimer.singleShot(0, self.parar_de_digitar)
 
     def _mudou(self, chave: str) -> None:
-        if chave == "cor":
-            self.cor = CORES[preferencias.ler()["cor"]]
+        self._ler_aparencia()
+        if chave in ("lado", "borda") and self.painel is not None:
+            self.painel.setGeometry(self._area(*PAINEL).toRect())
+            self.posicionar()
+        if chave == "animacoes":
+            self.anim.setDuration(420 if self.p["animacoes"] else 1)
+            self.relogio.setInterval(33 if self.p["animacoes"] else 120)
+        self.update()
         if self.assistente is not None:
             self.assistente.recarregar(chave)
 
@@ -416,6 +479,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setWindowIcon(QIcon(str(AQUI / "icone.ico")))
+    desempenho.baixar_prioridade()
     trava = QLockFile(str(preferencias.DADOS / "aberto.lock"))
     if not trava.tryLock(100) and not trocar_versao(trava):
         return 0
@@ -426,6 +490,7 @@ def main() -> int:
 
     def iniciar() -> None:  # importa os modelos com a ilha já na tela
         try:
+            import ferramentas
             from assistente import Assistente
         except Exception as erro:
             print("Falha ao iniciar:", repr(erro))
@@ -434,6 +499,8 @@ def main() -> int:
         ponte = ilha.ponte = Ponte()
         ponte.estado.connect(ilha.mudar)
         ponte.volume.connect(ilha.som)
+        ponte.cerebro.connect(ilha.abrir_cerebro)
+        ferramentas.ao_abrir_cerebro = ponte.cerebro.emit
         ilha.assistente = Assistente(ponte.estado.emit, ponte.volume.emit)
         ilha.assistente.start()
 
@@ -443,8 +510,10 @@ def main() -> int:
     if a is not None:
         a.sair.set()
         a.join(3)
-        if hasattr(a, "modelo"):
-            a.modelo_na_memoria(0)
+        import motor
+
+        if not a.descansando:
+            motor.carregar(0)
     return codigo
 
 

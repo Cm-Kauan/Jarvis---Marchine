@@ -1,6 +1,7 @@
 """Segundo cérebro: a memória do assistente em notas Markdown, prontas para o Obsidian.
 
-O cofre é uma pasta comum. Só entra nele o que o usuário pede para guardar. Cada
+O cofre é uma pasta comum. Só vira lembrança o que o usuário pede para guardar; as
+conversas, se ele ligar essa opção, ficam à parte (conversas.py). Cada
 lembrança é uma linha "- texto (data)". Esquecer move a linha para Arquivo/, nunca apaga.
 """
 
@@ -17,6 +18,7 @@ import preferencias
 from textos import COMUNS, palavras, simples
 
 ARQUIVO_MORTO = "Arquivo"
+FORA = (ARQUIVO_MORTO, "Conversas")  # não são lembranças
 MAX_NOTAS = 3000
 MAX_BYTES = 200_000
 SENSIVEL = re.compile(r"\b(senhas?|password|pin|cvv|token|c[oó]digo de seguran[cç]a|chave (privada|pix|de api)|"
@@ -110,7 +112,7 @@ def _linhas(nota: Path) -> list[str]:
 def notas() -> list[Path]:
     raiz, achadas = cofre(), []
     for pasta, sub, nomes in os.walk(raiz):
-        sub[:] = sorted(s for s in sub if not s.startswith(".") and not (Path(pasta) == raiz and s == ARQUIVO_MORTO))
+        sub[:] = sorted(s for s in sub if not s.startswith(".") and not (Path(pasta) == raiz and s in FORA))
         achadas += [Path(pasta, n) for n in sorted(nomes) if n.lower().endswith(".md") and not n.startswith(".") and n != "Início.md"]
         if len(achadas) >= MAX_NOTAS:
             break

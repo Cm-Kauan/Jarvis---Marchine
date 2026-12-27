@@ -1,28 +1,35 @@
-<img src="docs/icone.png" width="96" alt="Ícone do Jarvis">
+<div align="center">
+
+<img src="docs/icone.png" width="110" alt="Ícone do Jarvis">
 
 # Jarvis
 
-Assistente de voz em português para Windows, com uma ilha flutuante no topo da tela. O modelo de linguagem, o reconhecimento de voz e a fala rodam no próprio computador, sem contas nem chaves de API. Se quiser, o Claude ajuda nas pesquisas.
+**Um assistente de voz em português que roda no seu próprio computador.**
+
+Fale "Hey Jarvis", bata duas palmas ou digite. Sem conta, sem mensalidade e com o código aberto.
+
+[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-0A84FF)](LICENSE) ![Windows 11](https://img.shields.io/badge/Windows-11-0A84FF) ![Python 3.13](https://img.shields.io/badge/Python-3.13-7B3DFF) ![Em português](https://img.shields.io/badge/idioma-portugu%C3%AAs-30D158) [![Contribuições bem-vindas](https://img.shields.io/badge/contribui%C3%A7%C3%B5es-bem--vindas-30D158)](#código-aberto)
+
+**[Instalar](#instalação)** · [Primeiro uso](#primeiro-uso) · [O que dizer](#o-que-dizer) · [Problemas comuns](#problemas-comuns) · [Privacidade](#privacidade-e-segurança) · [Código aberto](#código-aberto)
 
 ![Jarvis respondendo sobre o clima](docs/capa.png)
 
-**[Instalar](#instalação)** · [Primeiro uso](#primeiro-uso) · [O que dizer](#o-que-dizer) · [Problemas comuns](#problemas-comuns) · [Privacidade](#privacidade-e-segurança) · [Para desenvolver](#organização)
+</div>
+
+O modelo de linguagem, o reconhecimento de voz e a fala rodam na sua máquina. A internet só entra para o que precisa dela, como clima, cotações e pesquisas. Se quiser, o Claude ajuda nas pesquisas.
 
 ## O que ele faz
 
-- Acorda com **"Hey Jarvis"**, **duas palmas** ou um clique na ilha. Também dá para **digitar**.
-- **Lembra do que você pede**, em notas que o Obsidian abre.
-- Tem **11 opções de voz**, todas locais, incluindo uma mistura que você ajusta.
-- Mostra o que está fazendo com um desenho para cada tarefa e quatro etapas: ouvir, entender, fazer e responder.
-- Responde sobre clima, **cotações** e pesquisas na internet, **dizendo a fonte**.
-- Tem um **cérebro** navegável, que liga lembranças, conversas e assuntos.
-- **Conversa**: entende cumprimentos, "e amanhã?", "repete", "deixa pra lá" e pergunta quando o pedido é vago.
-- Na conversa, abre uma **tela grande com ondas que acompanham a sua voz e a dele**, a pergunta, a resposta e o valor principal em destaque. Dá para voltar à versão pequena.
-- As ondas seguem a cor da interface, ou quatro cores à sua escolha. Há também sons curtos que dá para desligar.
-- Muda de cara: 4 temas, qualquer cor, tamanho, posição na tela, opacidade e uma versão mínima.
-- **Sai da frente** quando há um jogo em tela cheia e libera a memória quando fica parado.
-- Lê documentos (`.txt`, `.md`, `.csv`, `.pdf`, `.docx`) de Documentos, Área de Trabalho e Downloads.
-- Abre e fecha aplicativos, sites e pastas; controla volume e música; captura a tela; bloqueia, reinicia e desliga.
+| | |
+|---|---|
+| 🎙️ **Conversa** | Acorda com "Hey Jarvis", duas palmas, um clique ou o teclado. Entende "e amanhã?", "repete" e "deixa pra lá", e pergunta quando o pedido é vago |
+| 🌦️ **Informa** | Clima, hora, datas, contas, cotações e pesquisas na internet, dizendo a fonte |
+| 💻 **Controla o computador** | Abre e fecha programas, sites e pastas; cuida do volume e da música; captura a tela; bloqueia, reinicia e desliga |
+| 🧠 **Lembra** | Guarda o que você pede em notas que o Obsidian abre, com um cérebro navegável que liga pessoas, projetos e conversas |
+| 📄 **Lê seus documentos** | `.txt`, `.md`, `.csv`, `.pdf` e `.docx` de Documentos, Área de Trabalho e Downloads |
+| 🔊 **Fala do seu jeito** | 11 opções de voz, todas locais, incluindo uma mistura que você ajusta |
+| 🎨 **Muda de cara** | 4 temas, qualquer cor, tamanho, posição e opacidade. A tela da conversa pode ser grande, com ondas, ou pequena |
+| 🎮 **Sai da frente** | Some quando há um jogo em tela cheia e libera a memória quando fica parado |
 
 ![Demonstração da ilha](docs/demo.gif)
 
@@ -335,9 +342,17 @@ Os testes usam preferências e memória temporárias, e as ações no computador
 - O Claude foi testado só contra um servidor simulado, ainda sem uma conta de verdade.
 - A localização de um computador sem GPS é aproximada; o Jarvis diz a margem de erro.
 
-## Licença
+## Código aberto
 
-O código está sob a [licença MIT](LICENSE). Os modelos e bibliotecas têm licenças próprias. Atenção: os modelos do "Hey Jarvis" **não permitem uso comercial**.
+O Jarvis é de todo mundo. **Use, copie, mude, distribua ou venda o código como quiser**, em projetos pessoais ou comerciais, sem pedir autorização. A [licença MIT](LICENSE) só pede que o aviso de autoria continue junto nas cópias, e o código vem sem garantia.
+
+**Só um cuidado:** isso vale para o código deste projeto. Os modelos e as bibliotecas têm licenças próprias, e os modelos prontos do "Hey Jarvis" **não permitem uso comercial**. Para usar em um produto pago, troque-os ou deixe só as palmas, o clique e o teclado.
+
+**Quer participar?** Toda ajuda é bem-vinda:
+
+- **Achou um erro?** [Abra uma issue](https://github.com/Cm-Kauan/Jarvis---Marchine/issues) com a frase que você disse e o que esperava.
+- **Tem uma ideia ou correção?** Faça um fork, crie uma branch e abra um pull request. Rode os [testes](#testes) antes.
+- **Instalou em outro computador?** Conte como foi, principalmente se a sua placa de vídeo for diferente.
 
 ## Créditos
 

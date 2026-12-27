@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
@@ -10,6 +10,7 @@ import desenhos
 import memoria
 import preferencias
 import temas
+from ondas_visual import Ondas
 
 PASSOS = (
     ("ondas", "Oi, eu sou o Jarvis", "Um assistente de voz que roda no seu computador.\nComo você quer ser chamado?"),
@@ -27,8 +28,12 @@ class Apresentacao(QWidget):
 
     def __init__(self, dono: QWidget) -> None:
         super().__init__(dono)
-        self.cor = temas.cor(preferencias.ler())
-        self.setStyleSheet(temas.estilo(preferencias.ler()))
+        p = preferencias.ler()
+        self.cor, self.claro = temas.cor(p), p["tema"] == "claro"
+        self.setStyleSheet(temas.estilo(p))
+        self.ondas = Ondas(temas.ondas(p))
+        self.ondas.fixar("falando")
+        self.ondas.nivel(0.3)
         self.passo, self.tempo = 0, 0.0
         v = QVBoxLayout(self)
         v.setContentsMargins(60, 150, 60, 30)
@@ -68,6 +73,8 @@ class Apresentacao(QWidget):
 
     def _quadro(self) -> None:
         self.tempo += 0.033
+        if self.passo == 0:
+            self.ondas.passo(0.033)
         self.update()
 
     def mostrar(self) -> None:
@@ -97,7 +104,11 @@ class Apresentacao(QWidget):
     def paintEvent(self, _) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        desenhos.desenhar(p, PASSOS[self.passo][0], QPointF(self.width() / 2, 90), self.tempo, self.cor, 0.3, 2.4)
+        meio = self.width() / 2
+        if self.passo == 0:
+            self.ondas.pintar(p, QRectF(meio - 130, 20, 260, 140), self.claro)
+        else:
+            desenhos.desenhar(p, PASSOS[self.passo][0], QPointF(meio, 90), self.tempo, self.cor, 0.3, 2.4)
         p.setPen(Qt.NoPen)
         for i in range(len(PASSOS)):
             p.setBrush(desenhos.BRANCO if i == self.passo else Qt.darkGray)

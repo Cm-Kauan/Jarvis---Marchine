@@ -6,7 +6,7 @@ from datetime import datetime
 
 from apoio import RAIZ, TEMP, confere, fim, prefs, preferencias
 
-prefs["cor"], prefs["apresentado"], prefs["cofre"] = "azul", True, str(TEMP / "Documentos" / "Jarvis")
+prefs["sons"], prefs["cor"], prefs["apresentado"], prefs["cofre"] = True, "azul", True, str(TEMP / "Documentos" / "Jarvis")
 carregador = importlib.machinery.SourceFileLoader("ilha", str(RAIZ / "jarvis" / "ilha.pyw"))
 ilha_ = importlib.util.module_from_spec(importlib.util.spec_from_loader("ilha", carregador))
 carregador.exec_module(ilha_)
@@ -39,6 +39,10 @@ class Falso:
 def foto(nome, largura=0, altura=0):
     ilha.tempo = 0.75
     ilha.desde = 0
+    ilha.ondas.nivel(0.4)
+    for _ in range(60):  # o relógio está desligado: abre as ondas até a pose do estado
+        ilha.ondas.passo(0.033)
+        ilha.palco.passo(0.033, 0.4, ilha.estado)
     imagem = QImage(ilha.size() * 2, QImage.Format_ARGB32)
     imagem.setDevicePixelRatio(2)
     imagem.fill(QColor("#4A6B8A"))
@@ -152,15 +156,39 @@ for nome, chave, valor in (("Tema: Claro", "tema", "claro"), ("Cor verde", "cor"
     botoes[nome].click()
     confere(f"{nome} é guardado", prefs[chave], valor)
 confere("cor chega à ilha", ilha.cor, "#30D158")
+confere("ondas seguem a cor", (ilha.ondas._cores["principal"], n.previa.ondas._cores["principal"]), ("#30d158", "#30d158"))
+n._guardar_cores_das_ondas(painel.temas.ondas(n.p) | {"principal": "#ff00ff"})
+confere("cor própria das ondas vale", (ilha.cor, ilha.ondas._cores["principal"]), ("#30D158", "#ff00ff"))
+botoes["Cor laranja"].click()
+confere("trocar a cor volta a unir as duas", ilha.ondas._cores["principal"], "#ff9f0a")
+n.ir(3)
+antes = n.previa.grab().toImage()
+n._salvar("tamanho", 80)
+confere("a prévia muda sem apertar Pronto", n.previa.grab().toImage() != antes)
+cidade = next(c for c in n.findChildren(painel.QLineEdit) if c.placeholderText() == "Sua cidade")
+n.ir(7)
+cidade.clear()
+QTest.keyClicks(cidade, "Recife")
+esperar(lambda: prefs["cidade"] == "Recife")
+confere("cidade é guardada sem apertar Pronto", prefs["cidade"], "Recife")
 confere("painel continua dentro da janela", ilha.rect().contains(n.geometry()))
 prefs["tamanho"] = 130
 n.mudou.emit("tamanho")
 n.fechar.emit()
 esperar(lambda: ilha.painel is None)
+ilha.mudar("pensando", "Me conta tudo")
 ilha.mudar("falando", "Uma resposta bem comprida para conferir o maior tamanho. " * 8)
 assentar()
 r, e = ilha._area(ilha.w, ilha.h), ilha.escala
 confere("ilha grande cabe na janela", r.left() >= 0 and r.top() >= 0 and r.right() * e <= ilha.width() and r.bottom() * e <= ilha.height())
+confere("a pergunta continua na tela", ilha.palco.pergunta, "Me conta tudo")
+foto("longa")
+prefs["tela_aberta"] = False
+ilha._mudou("tela_aberta")
+ilha.mudar("ouvindo", "")
+assentar()
+confere("tela pequena continua disponível", ilha.h < 120)
+prefs["tela_aberta"] = True
 ilha.mudar("dormindo", "")
 prefs.update(tema="preto", cor="azul", lado="centro", borda="topo", tamanho=100)
 ilha._mudou("tema")
@@ -230,7 +258,7 @@ if "--imagens" in sys.argv:
         folha.save(str(arquivo))
     destino = RAIZ / "docs"
     fotos["cerebro"].save(str(destino / "cerebro.png"))
-    montar(destino / "ilha.png", ["ouvindo", "pensando", "clima", "memoria", "internet", "abrir", "digitar", "pergunta", "erro", "parada"], 2, 570, 125)
+    montar(destino / "ilha.png", ["ouvindo", "internet", "clima", "abrir"], 2, 680, 392)
     montar(destino / "configuracoes.png", [f"painel{i}" for i in (0, 1, 3, 5)], 2, 724, 550)
     montar(TEMP.parent / "jarvis-outras.png" if "--extra" in sys.argv else destino / "apresentacao.png",
            ["apresentacao0", "apresentacao1", "apresentacao2", "painel7"] if "--extra" in sys.argv else ["apresentacao0", "apresentacao2"], 2, 724, 550)

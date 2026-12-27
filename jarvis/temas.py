@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from PySide6.QtGui import QColor
 
+import preferencias
+
 CORES = {"azul": "#0A84FF", "roxo": "#BF5AF2", "verde": "#30D158", "laranja": "#FF9F0A", "rosa": "#FF375F",
          "ciano": "#40C8E0", "amarelo": "#FFD60A", "cinza": "#98989D"}
 # fundo de cima e de baixo, cartão, botão, realce, borda, texto e texto secundário
 TEMAS = {
-    "preto": ("#000000", "#0E0E11", "#1C1C1E", "#2C2C2E", "#3A3A3C", "#48484A", "#F2F2F7", "#A1A1A8"),
+    "preto": ("#04050D", "#0B0D18", "#1C1C1E", "#2C2C2E", "#3A3A3C", "#48484A", "#F2F2F7", "#A1A1A8"),
     "grafite": ("#232326", "#2B2B2F", "#36363B", "#424248", "#505057", "#62626A", "#F5F5F7", "#BABAC2"),
     "noite": ("#0A1120", "#101A2E", "#18243C", "#22314F", "#2E4067", "#435681", "#EEF3FF", "#9FB0D0"),
     "claro": ("#FFFFFF", "#F4F4F8", "#E9E9EF", "#DFDFE6", "#CFCFD8", "#A9A9B4", "#1C1C1E", "#5A5A62"),
@@ -20,6 +22,22 @@ def cor(p: dict) -> str:
     if p["cor"] == "livre" and QColor(p["cor_livre"]).isValid():
         return p["cor_livre"]
     return CORES.get(p["cor"], CORES["azul"])
+
+
+def ondas(p: dict) -> dict:
+    """As quatro cores das ondas. Seguem a cor da interface até a pessoa escolher outras."""
+    if not p["ondas_da_cor"]:
+        return dict(p["cores_ondas"])
+    erro = {"erro": p["cores_ondas"]["erro"]}
+    if p["cor"] == "azul":  # o par da marca
+        return preferencias.PADRAO["cores_ondas"] | erro
+    c = QColor(cor(p))
+    h, s, v, _ = c.getHsv()
+    if s > 40:  # vizinha no círculo de cores: frias vão para o roxo, quentes para o vermelho
+        h = (h + (45 if 100 <= h < 300 else -40)) % 360
+    segunda = QColor.fromHsv(max(h, 0), s, v if s > 40 else round(v * .7))
+    luz = QColor(*(round(x + (255 - x) * .85) for x in c.getRgb()[:3]))
+    return {"principal": c.name(), "secundaria": segunda.name(), "luz": luz.name()} | erro
 
 
 def tema(p: dict) -> tuple:

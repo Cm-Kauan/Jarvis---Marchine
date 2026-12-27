@@ -5,8 +5,8 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import Property, QPointF, QPropertyAnimation, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtCore import Property, QPointF, QPropertyAnimation, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QColorDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QScrollArea, QSizePolicy, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
@@ -18,6 +18,66 @@ import preferencias
 import temas
 import vozes
 from cerebro import Cerebro
+from ondas_visual import Ondas
+
+
+class Previa(QWidget):
+    """A ilha em miniatura, conversando e parada: mostra cada mudança na hora, já que o painel cobre a ilha."""
+
+    def __init__(self, painel: Painel) -> None:
+        super().__init__()
+        self.painel, self.tempo = painel, 0.0
+        self.setFixedHeight(92)
+        self.setAccessibleName("Prévia da ilha")
+        self.ondas = Ondas()
+        self.ondas.fixar("falando")
+        self.relogio = QTimer(self)
+        self.relogio.timeout.connect(self._quadro)
+        self.atualizar()
+
+    def atualizar(self) -> None:
+        p = self.painel.p
+        self.ondas.cores(temas.ondas(p))
+        self.relogio.setInterval(33 if p["animacoes"] else 120)
+        self.update()
+
+    def showEvent(self, _) -> None:
+        self.relogio.start()
+
+    def hideEvent(self, _) -> None:
+        self.relogio.stop()
+
+    def _quadro(self) -> None:
+        dt = self.relogio.interval() / 1000
+        self.tempo += dt
+        self.ondas.nivel(.45 + .35 * desenhos.math.sin(self.tempo * 5))
+        self.ondas.passo(dt)
+        self.update()
+
+    def paintEvent(self, _) -> None:
+        pref, p = self.painel.p, QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        tema, e = temas.tema(pref), pref["tamanho"] / 100
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#4A6B8A"))  # faz as vezes da área de trabalho
+        p.drawRoundedRect(QRectF(self.rect()), 12, 12)
+        fechada = (44, 8) if pref["ilha_minima"] else (64, 20)
+        for (w, h), x, aberta in (((230, 62), self.width() * .36, True), (fechada, self.width() * .84, False)):
+            r = QRectF(x - w * e / 2, self.height() / 2 - h * e / 2, w * e, h * e)
+            p.setOpacity(1 if aberta else pref["opacidade"] / 100)
+            fundo = QLinearGradient(r.topLeft(), r.bottomLeft())
+            fundo.setColorAt(0, QColor(tema[0]))
+            fundo.setColorAt(1, QColor(tema[1]))
+            p.setBrush(fundo)
+            p.setPen(QPen(QColor(self.painel.cor if aberta else tema[5]), 1.4 if aberta else 1))
+            p.drawRoundedRect(r, min(r.height() / 2, 18), min(r.height() / 2, 18))
+            if aberta:
+                self.ondas.pintar(p, r.adjusted(10, 4, -10, -4), pref["tema"] == "claro")
+            else:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor("#30D158"))
+                p.drawEllipse(r.center(), 2 * e, 2 * e)
+
 
 class Chave(QAbstractButton):
     """Botão de liga e desliga."""
@@ -304,8 +364,11 @@ class Painel(QWidget):
 
     # ---------- peças ----------
     def _salvar(self, chave: str, valor) -> None:
-        self.p[chave] = valor
-        preferencias.guardar(**{chave: valor})
+        novas = {chave: valor}
+        if chave in ("cor", "cor_livre"):  # mudou a cor da interface: as ondas acompanham
+            novas["ondas_da_cor"] = True
+        self.p.update(novas)
+        preferencias.guardar(**novas)
         if chave in ("cor", "cor_livre", "tema"):
             self.cor = temas.cor(self.p)
             self._estilo()
@@ -315,6 +378,8 @@ class Painel(QWidget):
             for a in self.findChildren(Aba):
                 a.update()
             self._pintar_cor_livre()
+            self._pintar_cores_das_ondas()
+        self.previa.atualizar()
         self.mudou.emit(chave)
 
     @staticmethod
@@ -402,6 +467,9 @@ class Painel(QWidget):
         return c
 
     def _aparencia(self) -> QWidget:
+        fora, tudo = self._pagina()
+        self.previa = Previa(self)
+        tudo.addWidget(self.previa)
         w, v = self._pagina()
         v.addLayout(self._escolha("Tema", "", "tema", temas.NOMES))
         paleta, grupo = QWidget(), QButtonGroup(w)
@@ -421,15 +489,60 @@ class Painel(QWidget):
         g.addWidget(self.cor_livre)
         self._pintar_cor_livre()
         v.addLayout(self._linha("Cor", "", paleta))
+        v.addLayout(self._cores_das_ondas())
         v.addLayout(self._escolha("Lugar na tela", "", "lado", {"esquerda": "Esquerda", "centro": "Centro", "direita": "Direita"}))
         v.addLayout(self._escolha("Altura na tela", "", "borda", {"topo": "Em cima", "base": "Embaixo"}))
         v.addLayout(self._regua("Tamanho", self.p["tamanho"], 80, 130, lambda n: self._salvar("tamanho", n)))
         v.addLayout(self._regua("Opacidade", self.p["opacidade"], 30, 100, lambda n: self._salvar("opacidade", n)))
         v.addWidget(self._nota("A opacidade vale para a ilha parada, sem o mouse em cima."))
+        v.addLayout(self._chave("Tela grande na conversa", "Ondas grandes, pergunta, resposta e etapas", "tela_aberta"))
         v.addLayout(self._chave("Ilha mínima", "Parada, vira só um traço; o mouse abre", "ilha_minima"))
         v.addLayout(self._chave("Animações", "Desligadas, gastam menos processador", "animacoes"))
+        v.addLayout(self._chave("Sons", "Avisam quando o Jarvis ouve, pensa, termina ou erra", "sons"))
         v.addStretch()
-        return self._rolavel(w)
+        tudo.addWidget(self._rolavel(w), 1)
+        return fora
+
+    def _cores_das_ondas(self) -> QHBoxLayout:
+        caixa, self.tintas = QWidget(), {}
+        h = QHBoxLayout(caixa)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(7)
+        for chave, nome in (("principal", "principal"), ("secundaria", "secundária"), ("luz", "luz"), ("erro", "erro")):
+            b = self.tintas[chave] = QPushButton()
+            b.setFixedSize(26, 26)
+            b.setToolTip(nome.capitalize())
+            b.setAccessibleName(f"Ondas: cor {nome}")
+            b.clicked.connect(lambda _, c=chave: self._escolher_cor_das_ondas(c))
+            h.addWidget(b)
+        padrao = QPushButton("Igual à cor")
+        padrao.setObjectName("miudo")
+        padrao.setAccessibleName("Ondas: iguais à cor")
+        padrao.clicked.connect(self._ondas_iguais_a_cor)
+        h.addWidget(padrao)
+        self._pintar_cores_das_ondas()
+        return self._linha("Ondas", "Seguem a cor acima, ou escolha cada uma", caixa)
+
+    def _pintar_cores_das_ondas(self) -> None:
+        for chave, cor in temas.ondas(self.p).items():
+            self._pintar(self.tintas[chave], cor)
+
+    def _ondas_iguais_a_cor(self) -> None:
+        self.p["cores_ondas"] = dict(preferencias.PADRAO["cores_ondas"])
+        preferencias.guardar(cores_ondas=self.p["cores_ondas"])
+        self._salvar("ondas_da_cor", True)
+        self._pintar_cores_das_ondas()
+
+    def _guardar_cores_das_ondas(self, cores: dict) -> None:
+        self.p["ondas_da_cor"] = False
+        preferencias.guardar(ondas_da_cor=False)
+        self._salvar("cores_ondas", cores)
+        self._pintar_cores_das_ondas()
+
+    def _escolher_cor_das_ondas(self, chave: str) -> None:
+        cor = QColorDialog.getColor(QColor(temas.ondas(self.p)[chave]), self.window(), "Cor das ondas")
+        if cor.isValid():
+            self._guardar_cores_das_ondas(temas.ondas(self.p) | {chave: cor.name()})
 
     def _bolinha(self, nome: str, cor: str) -> QPushButton:
         b = QPushButton()
@@ -561,7 +674,7 @@ class Painel(QWidget):
         ouvir = QPushButton("Ouvir esta voz")
         ouvir.clicked.connect(self.provar_voz)
         v.addWidget(ouvir)
-        v.addLayout(self._chave("Falar quando eu digitar", "Desligado, a resposta aparece só na tela", "falar_digitado"))
+        v.addLayout(self._chave("Falar quando eu digitar", "Desligado, o que você digita é respondido só por escrito", "falar_digitado"))
         v.addStretch()
         return self._rolavel(w)
 
@@ -637,7 +750,10 @@ class Painel(QWidget):
         cidade = QLineEdit(self.p["cidade"])
         cidade.setPlaceholderText("Sua cidade")
         cidade.setFixedWidth(190)
-        cidade.editingFinished.connect(lambda: self._salvar("cidade", cidade.text().strip()))
+        espera = QTimer(cidade, interval=600, singleShot=True)  # guarda sozinho quando a pessoa para de escrever
+        espera.timeout.connect(lambda: self._salvar("cidade", cidade.text().strip()))
+        cidade.textEdited.connect(lambda _: espera.start())
+        cidade.editingFinished.connect(lambda: (espera.stop(), self._salvar("cidade", cidade.text().strip())))
         v.addLayout(self._linha("Cidade do clima", "", cidade))
         inicio = Chave(atalhos.inicia_com_windows(), self.cor)
         inicio.toggled.connect(atalhos.iniciar_com_windows)

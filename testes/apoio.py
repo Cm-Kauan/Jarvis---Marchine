@@ -13,7 +13,7 @@ import preferencias  # noqa: E402
 
 TEMP = Path(tempfile.mkdtemp(prefix="jarvis-teste-"))
 atexit.register(shutil.rmtree, TEMP, True)
-prefs = preferencias.PADRAO | {"cofre": str(TEMP / "cofre")}
+prefs = preferencias.PADRAO | {"cofre": str(TEMP / "cofre"), "sons": False}
 preferencias.DADOS, preferencias.ARQUIVO = TEMP, TEMP / "preferencias.json"
 preferencias.ler = lambda: dict(prefs)
 preferencias.guardar = lambda **novas: prefs.update(novas)

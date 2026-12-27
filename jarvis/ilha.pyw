@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -22,16 +23,21 @@ from PySide6.QtWidgets import QApplication, QLineEdit, QMenu, QMessageBox, QWidg
 
 import desempenho  # noqa: E402
 import desenhos  # noqa: E402
+import efeitos  # noqa: E402
 import temas  # noqa: E402
 from apresentacao import Apresentacao  # noqa: E402
 from cerebro import JanelaCerebro  # noqa: E402
+from ondas_visual import Ondas  # noqa: E402
 from painel import Painel  # noqa: E402
+from palco import ESTADOS as ABERTOS, Palco  # noqa: E402
 
-LARGURA, ALTURA, TOPO = 740, 560, 10
+LARGURA, ALTURA, TOPO = 900, 620, 10
 PAINEL = (700, 530)
 TEXTO_MAXIMO = 420  # largura das respostas
 ETAPAS = {"ouvindo": 0, "pensando": 1, "tarefa": 2, "falando": 3, "feito": 3}
 PARADOS = ("dormindo", "pausado")
+VISUAL = {"ouvindo": "ouvindo", "pensando": "pensando", "tarefa": "pensando", "falando": "falando", "feito": "concluido",
+          "erro": "erro", "pausado": "mudo"}  # estado do assistente -> estado das ondas; o resto é repouso
 
 
 class Ponte(QObject):
@@ -59,6 +65,8 @@ class Ilha(QWidget):
         self.sobre = False
         self.estado, self.texto, self.tarefa = "carregando", "Iniciando", "pensando"
         self.janela: JanelaCerebro | None = None
+        self.ondas, self.palco = Ondas(), Palco()
+        self.ondas.ligar()
         self._ler_aparencia()
         self.nivel = self.alvo = self.tempo = self.desde = 0.0
         self.w, self.h = 60.0, 30.0
@@ -76,6 +84,7 @@ class Ilha(QWidget):
         self.p = preferencias.ler()
         self.cor, self.tema = temas.cor(self.p), temas.tema(self.p)
         desenhos.BRANCO = QColor(self.tema[6])
+        self.ondas.cores(temas.ondas(self.p))
 
     def posicionar(self, *_) -> None:
         tela = QGuiApplication.primaryScreen()
@@ -101,10 +110,31 @@ class Ilha(QWidget):
             self.parar_de_digitar()
         if estado != self.estado or tarefa != self.tarefa:
             self.desde = self.tempo
+        if estado != self.estado:
+            self._mudar_ondas(estado)
         self.estado, self.texto, self.tarefa = estado, texto, tarefa
+        self.palco.mudou(estado, texto)
         self._ajustar()
         if estado == "pergunta" and self.painel is None:
             self.digitar(texto)
+
+    def _mudar_ondas(self, estado: str) -> None:
+        if estado == "dormindo":
+            self.ondas.desligar()
+        elif estado == "pausado":
+            self.ondas.fixar("mudo")
+        else:
+            if self.estado in PARADOS:
+                self.ondas.ligar()
+            self.ondas.estado(VISUAL.get(estado, "repouso"))
+
+    def _aberta(self) -> bool:
+        """Conversa na tela grande, com as ondas em destaque."""
+        return self.p["tela_aberta"] and self.estado in ABERTOS and self.painel is None and self.campo is None
+
+    def _recolhendo(self) -> bool:
+        """As ondas ainda estão se fechando depois da conversa."""
+        return self.estado == "dormindo" and self.ondas.trama > 0.001
 
     def _ajustar(self) -> None:
         self._de, self._para = (self.w, self.h), self._tamanho()
@@ -114,8 +144,11 @@ class Ilha(QWidget):
         self.anim.stop()
         self.anim.start()
         if self.estado in PARADOS and not self.sobre:  # parada, não gasta processador
-            self.relogio.stop()
             self.nivel = self.alvo = 0.0
+            if self._recolhendo():
+                self.relogio.start()
+            else:
+                self.relogio.stop()
         else:
             self.relogio.start()
         self.update()
@@ -129,8 +162,10 @@ class Ilha(QWidget):
             return (336, 46) if self.sobre else (72, 12) if self.p["ilha_minima"] else (96, 28)
         if self.estado == "carregando":
             return 160, 36
+        if self._aberta():
+            return self.palco.tamanho(self.palco.frase(self.estado, self.texto), ALTURA / self.escala - 4)
         medida = QFontMetrics(self.fonte).boundingRect(0, 0, TEXTO_MAXIMO, 1000, Qt.TextWordWrap, self._frase())
-        return max(280, medida.width() + 120), min(360, max(70, medida.height() + 48))
+        return max(300, medida.width() + 152), min(360, max(70, medida.height() + 48))
 
     def _frase(self) -> str:
         return self.texto or {"ouvindo": "Pode falar…", "pensando": "Entendendo…", "feito": "Feito"}.get(self.estado, "")
@@ -153,6 +188,11 @@ class Ilha(QWidget):
     def _quadro(self) -> None:
         self.tempo += self.relogio.interval() / 1000
         self.nivel += (self.alvo - self.nivel) * 0.45
+        self.ondas.nivel(self.alvo)
+        self.ondas.passo(self.relogio.interval() / 1000)
+        self.palco.passo(self.relogio.interval() / 1000, self.alvo, self.estado)
+        if self.estado in PARADOS and not self.sobre and not self._recolhendo():
+            self.relogio.stop()
         if self.painel is None:  # só a parte da ilha: redesenhar a janela toda pesava à toa
             e, r = self.escala, self._area(self.w, self.h)
             self.update(QRectF(r.x() * e, r.y() * e, r.width() * e, r.height() * e).toAlignedRect().adjusted(-3, -3, 3, 3))
@@ -180,6 +220,9 @@ class Ilha(QWidget):
         if self.painel is not None:
             return
         p.setClipPath(forma)
+        if self._aberta():
+            self.palco.pintar(p, r, self, ALTURA / self.escala - 4)
+            return
         meio = r.center().y()
         if self.campo is not None:
             if self.dica:
@@ -202,30 +245,38 @@ class Ilha(QWidget):
                 p.drawRoundedRect(QRectF(r.center().x() - 14, meio - 1.5, 28, 3), 1.5, 1.5)
                 return
             if self.w < 200:
-                p.drawEllipse(QRectF(r.right() - 20, meio - 3.5, 7, 7))
+                if not acordado or self._recolhendo():
+                    self._ondular(p, r.adjusted(10, 2, -10, -2))
+                else:
+                    p.drawEllipse(QRectF(r.right() - 20, meio - 3.5, 7, 7))
                 return
-            p.drawEllipse(QRectF(r.left() + 20, meio - 4, 8, 8))
+            if acordado:
+                p.drawEllipse(QRectF(r.left() + 20, meio - 4, 8, 8))
+            else:
+                self._ondular(p, QRectF(r.left() + 8, meio - 10, 28, 20))
             self._escrever(p, r.adjusted(40, 0, -88, 0), "Clique ou diga “Hey Jarvis”" if acordado else "Pausado. Clique para voltar")
             desenhos.desenhar(p, "engrenagem", QPointF(r.right() - 28, meio), self.tempo if self._alvo_mouse == "ajustes" else 0, self.tema[7])
             if acordado:
                 desenhos.desenhar(p, "teclado", QPointF(r.right() - 64, meio), 0, self.tema[6] if self._alvo_mouse == "teclado" else self.tema[7], 0, 0.75)
             return
         if self.estado == "carregando":
-            desenhos.desenhar(p, "pensando", QPointF(r.left() + 26, meio), self.tempo, self.cor, 0, 0.7)
+            self._ondular(p, QRectF(r.left() + 8, meio - 14, 40, 28))
             self._escrever(p, r.adjusted(50, 0, -10, 0), self._frase())
             return
 
-        centro = QPointF(r.left() + 40, meio - 3)
-        falando = self.estado == "falando"
-        nome = {"ouvindo": "ondas", "pensando": "pensando", "erro": "erro"}.get(self.estado) or self.tarefa or "ondas"
-        if self.estado == "ouvindo" and self.tarefa:
-            nome = self.tarefa
-        desenhos.desenhar(p, nome, centro, self.tempo, self.cor, self.nivel)
-        if self.estado == "feito" or (falando and self.tarefa):
-            desenhos.certo(p, (self.tempo - self.desde) / 0.35, centro.x() + 13, centro.y() + 12)
-        self._escrever(p, r.adjusted(78, 4, -24, -12), self._frase())
+        com_tarefa = self.tarefa and self.estado not in ("pensando", "erro")
+        self._ondular(p, QRectF(r.left() + 12, meio - 29, 60 if com_tarefa else 88, 52))
+        if com_tarefa:  # o que está fazendo, ao lado das ondas
+            centro = QPointF(r.left() + 88, meio - 3)
+            desenhos.desenhar(p, self.tarefa, centro, self.tempo, self.cor, self.nivel, 0.75)
+            if self.estado in ("feito", "falando"):
+                desenhos.certo(p, (self.tempo - self.desde) / 0.35, centro.x() + 9, centro.y() + 12)
+        self._escrever(p, r.adjusted(110, 4, -24, -12), self._frase())
         if self.estado in ETAPAS:
             self._etapas(p, r, ETAPAS[self.estado])
+
+    def _ondular(self, p: QPainter, area: QRectF) -> None:
+        self.ondas.pintar(p, area, fundo_claro=self.p["tema"] == "claro")
 
     def _etapas(self, p: QPainter, r: QRectF, atual: int) -> None:
         """Ouvir, entender, fazer e responder: quatro traços que se completam."""
@@ -485,6 +536,7 @@ def main() -> int:
         return 0
     ilha = Ilha()
     ilha.show()
+    threading.Thread(target=efeitos.tocar, args=("ligar",), daemon=True).start()
     if not preferencias.ler()["apresentado"]:
         ilha.apresentar()
 

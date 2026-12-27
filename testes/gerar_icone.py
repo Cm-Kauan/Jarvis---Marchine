@@ -1,4 +1,4 @@
-"""Refaz jarvis/icone.ico e docs/icone.png: as ondas da ilha dentro de um anel."""
+"""Ícone anterior, com as ondas dentro de um anel. Rodar isto substitui o ícone atual, que veio do pacote da marca."""
 import struct
 import sys
 

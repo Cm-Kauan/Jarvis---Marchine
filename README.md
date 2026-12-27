@@ -14,6 +14,8 @@ Assistente de voz em português para Windows, com uma ilha flutuante no topo da 
 - Mostra o que está fazendo com um desenho para cada tarefa e quatro etapas: ouvir, entender, fazer e responder.
 - Responde sobre clima, **cotações** e pesquisas na internet, **dizendo a fonte**.
 - Tem um **cérebro** navegável, que liga lembranças, conversas e assuntos.
+- Na conversa, abre uma **tela grande com ondas que acompanham a sua voz e a dele**, a pergunta, a resposta e o valor principal em destaque. Dá para voltar à versão pequena.
+- As ondas seguem a cor da interface, ou quatro cores à sua escolha. Há também sons curtos que dá para desligar.
 - Muda de cara: 4 temas, qualquer cor, tamanho, posição na tela, opacidade e uma versão mínima.
 - **Sai da frente** quando há um jogo em tela cheia e libera a memória quando fica parado.
 - Lê documentos (`.txt`, `.md`, `.csv`, `.pdf`, `.docx`) de Documentos, Área de Trabalho e Downloads.
@@ -157,8 +159,13 @@ docs/                         imagens
 |---|---|
 | `ilha.pyw` | Janela, animações, mouse e campo de texto |
 | `painel.py` / `apresentacao.py` | Configurações / primeira abertura |
+| `palco.py` | Tela grande da conversa: esfera, resposta, valor e etapas |
+| `ondas_visual.py` | Ondas que mostram o estado e o volume da voz |
+| `efeitos.py` / `sons/` | Quando cada som toca / arquivos de som |
 | `desenhos.py` | Desenhos animados das tarefas |
 | `assistente.py` | Ciclo de ouvir, entender, agir e falar |
+| `conversa.py` | Conversa do dia a dia respondida na hora: cumprimentos, piadas, sorteios |
+| `entender.py` | Interpreta frases: dias, lugares, datas, contas e pedidos em sequência |
 | `ferramentas.py` | Comandos: clima, internet, arquivos, memória e computador |
 | `memoria.py` / `conversas.py` | Lembranças / conversas guardadas, em Markdown |
 | `grafo.py` / `cerebro.py` | Nós e ligações / mapa na tela |
@@ -180,8 +187,10 @@ Para acrescentar uma habilidade: crie a função em `jarvis/ferramentas.py`, inc
 $py = "$env:LOCALAPPDATA\AssistenteVoz\ambiente\Scripts\python.exe"
 & $py testes\testar_memoria.py
 & $py testes\testar_comandos.py
+& $py testes\testar_interpretacao.py       # mais de 300 frases do dia a dia, sem executar nada
 & $py testes\testar_palmas.py
 & $py testes\testar_novidades.py           # cotações, fontes, conversas, cérebro e Claude simulado
+& $py testes\testar_visual.py              # ondas, cores e ordem dos sons, sem tocar nada
 & $py testes\testar_interface.py            # --imagens refaz as figuras de docs/
 & $py testes\testar_vozes.py                # gera e transcreve cada voz instalada
 & $py testes\testar_nucleo.py               # precisa do Ollama

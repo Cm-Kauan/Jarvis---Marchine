@@ -21,6 +21,11 @@ _FALADAS = {"dolares": "dolar", "euros": "euro", "libras": "libra", "ienes": "ie
 _NOMES = "|".join(sorted([*MOEDAS, *_FALADAS], key=len, reverse=True))
 
 
+_POR_EXTENSO = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4, "cinco": 5, "seis": 6, "sete": 7, "oito": 8, "nove": 9, "dez": 10, "quinze": 15,
+                "vinte": 20, "trinta": 30, "quarenta": 40, "cinquenta": 50, "sessenta": 60, "setenta": 70, "oitenta": 80, "noventa": 90, "cem": 100,
+                "duzentos": 200, "trezentos": 300, "quatrocentos": 400, "quinhentos": 500, "mil": 1000}
+
+
 def em_reais(valor: float) -> str:
     casas = 2 if valor >= 1 else 4
     return "R$ " + f"{valor:,.{casas}f}".replace(",", "x").replace(".", ",").replace("x", ".")
@@ -35,24 +40,55 @@ def _numero(texto: str) -> float:
     return float(texto)
 
 
+def _quantidade(antes: str) -> float | None:
+    """O número logo antes da moeda; 1 se não houver, None se não der para entender."""
+    if m := re.search(r"(\d[\d.,]*)( mil| milhao| milhoes)?\s+(?:de )?$", antes):
+        try:
+            return _numero(m.group(1).rstrip(".,")) * {" mil": 1e3, " milhao": 1e6, " milhoes": 1e6}.get(m.group(2), 1)
+        except ValueError:
+            return None
+    m = re.search(rf"\b({'|'.join(_POR_EXTENSO)})( mil)?\s+$", antes)
+    return float(_POR_EXTENSO[m.group(1)] * (1000 if m.group(2) else 1)) if m else 1.0
+
+
+def _preparado(texto: str) -> str:
+    return simples(texto.replace(",", "virgula").replace("R$", " reais_ ")).replace("virgula", ",")
+
+
+def so_moeda(t: str) -> str | None:
+    m = re.fullmatch(rf"(?:o |a |do |da |em )?({_NOMES})(?: hoje| agora| (?:para|em) (?:real|reais))*", t)
+    return _FALADAS.get(m.group(1), m.group(1)) if m else None
+
+
+def pedido_em_moeda(texto: str) -> tuple[str, float] | None:
+    """(moeda, reais) para "quanto é 100 reais em dólar"."""
+    t = _preparado(texto)
+    m = re.search(rf"\b(?:reais|real) (?:em|para|pra|sao quantos|da quantos|dao quantos) ({_NOMES})\b", t)
+    if not m:
+        return None
+    reais = _quantidade(t[:m.start()])
+    return (_FALADAS.get(m.group(1), m.group(1)), reais) if reais else None
+
+
 def pedido(texto: str) -> tuple[str, float] | None:
     """(moeda, quantidade) se a frase pergunta uma cotação; None se não for isso."""
-    t = simples(texto.replace(",", "virgula")).replace("virgula", ",")
+    t = _preparado(texto)
+    t = re.sub(r"\bpra\b", "para", t)
+    if (sozinha := so_moeda(t)) in ("dolar", "euro", "bitcoin", "ethereum", "dolar canadense", "peso argentino", "franco suico"):
+        return sozinha, 1.0
     achada = re.search(rf"\b({_NOMES})\b", t)
     if not achada or re.search(r"\b(por que|porque|historia|quem|quando|vai|previsao|ontem|semana|mes|ano|antes|sera|foi|estava)\b", t):
         return None
-    if not re.search(r"\b(quanto|cotacao|valor|preco|vale|valendo|custa|converte|converter|converta|em reais)\b", t):
+    if re.search(rf"\b(?:custa|preco d[eo]|valor d[eo]) (?!(?:um |uma |o |a |\d)*(?:{_NOMES})\b)[a-z]\w*", t):  # preço de outra coisa
+        return None
+    if not re.search(r"\b(como (?:esta|ta) o|quanto|cotacao|valor|preco|vale|valendo|custa|converte|converter|converta|em reais)\b", t):
         return None
     if re.search(r"\b(real|reais) (em|para|pra) ", t):  # o caminho inverso fica com a pesquisa
         return None
     moeda = _FALADAS.get(achada.group(1), achada.group(1))
-    numero = re.search(r"(\d[\d.,]*)( mil| milhao| milhoes)?\s+(?:de )?$", t[:achada.start()])
-    quantidade = 1.0
-    if numero:
-        try:
-            quantidade = _numero(numero.group(1).rstrip(".,")) * {" mil": 1e3, " milhao": 1e6, " milhoes": 1e6}.get(numero.group(2), 1)
-        except ValueError:
-            return None
+    quantidade = _quantidade(t[:achada.start()])
+    if quantidade is None:
+        return None
     return moeda, quantidade
 
 
@@ -93,3 +129,8 @@ def frase(moeda: str, quantidade: float = 1.0) -> str:
     return f"{q} {plural} são {em_reais(valor * quantidade)}, com {artigo.lower()} {singular} a {em_reais(valor)} {base}"
 
 
+def frase_em_moeda(moeda: str, reais: float) -> str:
+    valor, quando, fonte = consultar(moeda)
+    _, singular, plural, artigo = MOEDAS[moeda]
+    total = f"{reais / valor:,.{2 if reais / valor >= 1 else 6}f}".replace(",", "x").replace(".", ",").replace("x", ".")
+    return f"{em_reais(reais)} dão {total} {plural}, com {artigo.lower()} {singular} a {em_reais(valor)} (cotação de {quando}). Fonte: {fonte}."

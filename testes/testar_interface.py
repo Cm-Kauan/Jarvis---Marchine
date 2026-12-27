@@ -20,6 +20,7 @@ import painel  # noqa: E402
 import vozes  # noqa: E402
 
 app = QApplication(sys.argv)
+painel.atalhos.inicia_com_windows = lambda: False  # o padrão, e não o deste computador
 fotos = {}
 
 
@@ -36,16 +37,17 @@ class Falso:
         self.recebido.append(("mudou", chave))
 
 
-def foto(nome, largura=0, altura=0):
+def foto(nome, fundo="#4A6B8A"):
     ilha.tempo = 0.75
     ilha.desde = 0
+    ilha.palco.demorou = 0.0  # o tempo daqui é o do teste, não o de uma resposta
     ilha.ondas.nivel(0.4)
     for _ in range(60):  # o relógio está desligado: abre as ondas até a pose do estado
         ilha.ondas.passo(0.033)
         ilha.palco.passo(0.033, 0.4, ilha.estado)
     imagem = QImage(ilha.size() * 2, QImage.Format_ARGB32)
     imagem.setDevicePixelRatio(2)
-    imagem.fill(QColor("#4A6B8A"))
+    imagem.fill(QColor(fundo))
     ilha.render(imagem)
     fotos[nome] = imagem
 
@@ -71,9 +73,14 @@ for nome, estado, texto, tarefa, sobre in (
         ("clima", "falando", "Agora em Curitiba faz 27 graus, parcialmente nublado. Mínima de 22 e máxima de 34 graus, com 78% de chance de chuva.", "clima", False),
         ("memoria", "falando", "Certo, vou lembrar disso.", "memoria", False),
         ("internet", "tarefa", "Pesquisando na internet…", "internet", False), ("abrir", "falando", "Abrindo Discord.", "abrir", False),
+        ("musica", "pergunta", "O que você quer ouvir? Diga um artista, uma música ou um estilo.", "", False),
         ("erro", "erro", "Sem acesso ao microfone ou fone", "", False), ("parada", "dormindo", "", "", True)):
     ilha.sobre = sobre
     ilha.nivel = 0.4
+    if dito := {"clima": "Como está o clima em Curitiba?", "memoria": "Lembra que eu gosto de café sem açúcar", "internet": "Quem é o presidente da França?",
+                "abrir": "Abre o Discord", "musica": "Bota um sonzinho aí"}.get(nome):
+        ilha.mudar("ouvindo", "")
+        ilha.mudar("pensando", dito)
     ilha.mudar(estado, texto, tarefa)
     assentar()
     foto(nome)
@@ -245,10 +252,19 @@ confere("apresentação termina", (ilha.painel, prefs["apresentado"]), (None, Tr
 confere("nome vai para a memória", "Rui" in memoria.contexto("oi"))
 
 if "--imagens" in sys.argv:
-    def montar(arquivo, nomes, colunas, larg, alt):
+    prefs.update(cor="azul", tema="preto", lado="centro", tamanho=100, opacidade=100, altura="cima", ondas_da_cor=True, tela_aberta=True)
+    for nome, cor, tema in (("capa", "azul", "preto"), ("tema0", "azul", "preto"), ("tema1", "verde", "grafite"), ("tema2", "laranja", "noite"), ("tema3", "roxo", "claro")):
+        prefs.update(cor=cor, tema=tema)
+        ilha._mudou("tema")
+        ilha.mudar("ouvindo", "")
+        ilha.mudar("pensando", "Como está o clima em Curitiba?")
+        ilha.mudar("falando", "Agora em Curitiba faz 27 graus, parcialmente nublado.", "clima")
+        assentar()
+        foto(nome, "#0D1117" if nome == "capa" else "#4A6B8A")
+    def montar(arquivo, nomes, colunas, larg, alt, fundo="#4A6B8A"):
         linhas = -(-len(nomes) // colunas)
         folha = QImage(larg * colunas * 2, alt * linhas * 2, QImage.Format_RGB32)
-        folha.fill(QColor("#4A6B8A"))
+        folha.fill(QColor(fundo))
         p = QPainter(folha)
         for i, nome in enumerate(nomes):
             f = fotos[nome].copy((ilha.width() - larg), 0, larg * 2, min(alt * 2, ilha.height() * 2))
@@ -259,8 +275,10 @@ if "--imagens" in sys.argv:
     destino = RAIZ / "docs"
     fotos["cerebro"].save(str(destino / "cerebro.png"))
     montar(destino / "ilha.png", ["ouvindo", "internet", "clima", "abrir"], 2, 680, 392)
+    montar(destino / "temas.png", [f"tema{i}" for i in range(4)], 2, 680, 392)
+    montar(destino / "primeiros-ajustes.png", ["painel4", "painel6", "painel7", "painel0"], 2, 724, 550)
+    montar(destino / "capa.png", ["capa"], 1, 680, 392, "#0D1117")
     montar(destino / "configuracoes.png", [f"painel{i}" for i in (0, 1, 3, 5)], 2, 724, 550)
-    montar(TEMP.parent / "jarvis-outras.png" if "--extra" in sys.argv else destino / "apresentacao.png",
-           ["apresentacao0", "apresentacao1", "apresentacao2", "painel7"] if "--extra" in sys.argv else ["apresentacao0", "apresentacao2"], 2, 724, 550)
+    montar(destino / "apresentacao.png", [f"apresentacao{i}" for i in range(4)], 2, 724, 550)
 ilha.hide()
 fim()

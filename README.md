@@ -4,7 +4,9 @@
 
 Assistente de voz em português para Windows, com uma ilha flutuante no topo da tela. O modelo de linguagem, o reconhecimento de voz e a fala rodam no próprio computador, sem contas nem chaves de API. Se quiser, o Claude ajuda nas pesquisas.
 
-![Demonstração da ilha](docs/demo.gif)
+![Jarvis respondendo sobre o clima](docs/capa.png)
+
+**[Instalar](#instalação)** · [Primeiro uso](#primeiro-uso) · [O que dizer](#o-que-dizer) · [Problemas comuns](#problemas-comuns) · [Privacidade](#privacidade-e-segurança) · [Para desenvolver](#organização)
 
 ## O que ele faz
 
@@ -14,6 +16,7 @@ Assistente de voz em português para Windows, com uma ilha flutuante no topo da 
 - Mostra o que está fazendo com um desenho para cada tarefa e quatro etapas: ouvir, entender, fazer e responder.
 - Responde sobre clima, **cotações** e pesquisas na internet, **dizendo a fonte**.
 - Tem um **cérebro** navegável, que liga lembranças, conversas e assuntos.
+- **Conversa**: entende cumprimentos, "e amanhã?", "repete", "deixa pra lá" e pergunta quando o pedido é vago.
 - Na conversa, abre uma **tela grande com ondas que acompanham a sua voz e a dele**, a pergunta, a resposta e o valor principal em destaque. Dá para voltar à versão pequena.
 - As ondas seguem a cor da interface, ou quatro cores à sua escolha. Há também sons curtos que dá para desligar.
 - Muda de cara: 4 temas, qualquer cor, tamanho, posição na tela, opacidade e uma versão mínima.
@@ -21,11 +24,178 @@ Assistente de voz em português para Windows, com uma ilha flutuante no topo da 
 - Lê documentos (`.txt`, `.md`, `.csv`, `.pdf`, `.docx`) de Documentos, Área de Trabalho e Downloads.
 - Abre e fecha aplicativos, sites e pastas; controla volume e música; captura a tela; bloqueia, reinicia e desliga.
 
-![Estados da ilha](docs/ilha.png)
+![Demonstração da ilha](docs/demo.gif)
 
-Passe o mouse na ilha: o teclado abre o campo de texto e a engrenagem, as configurações.
+Cada etapa aparece na tela: ouvir, entender, fazer e responder.
+
+![Estados da conversa](docs/ilha.png)
+
+As ondas acompanham a cor escolhida, em qualquer um dos quatro temas.
+
+![Os quatro temas](docs/temas.png)
+
+## Instalação
+
+### Antes de começar
+
+| | |
+|---|---|
+| Sistema | Windows 11 de 64 bits (foi onde testei) |
+| Espaço livre | cerca de 9 GB durante a instalação |
+| Memória | testado com 16 GB |
+| Placa de vídeo | ajuda bastante, mas não é obrigatória: sem ela as respostas demoram mais |
+| Microfone | qualquer um; sem ele dá para digitar |
+| Internet | para baixar tudo e, depois, para clima, cotações e pesquisas |
+
+Não precisa de conta, de administrador, nem de ter Python instalado. O que será baixado:
+
+| | Tamanho |
+|---|---|
+| Bibliotecas | 0,7 GB |
+| Modelo de linguagem (`qwen3.5:4b`) | 3,1 GB |
+| Voz (ouvir e falar) | 0,8 GB |
+| [Ollama](https://ollama.com), que roda o modelo | 3,7 GB, dos quais até 3,6 GB são de placas de vídeo que você pode não ter |
+
+> Testado em **um único computador**: Windows 11, Ryzen 5 5500, 16 GB de RAM e RX 580 de 8 GB. A instalação das bibliotecas foi repetida do zero em uma pasta limpa, mas o instalador inteiro ainda não rodou em outra máquina. Se algo falhar, [abra uma issue](https://github.com/Cm-Kauan/Jarvis---Marchine/issues).
+
+### Passo 1: baixe o projeto
+
+No topo desta página, clique em **Code** > **Download ZIP**. Depois, clique com o botão direito no arquivo, escolha **Extrair Tudo** e ponha em uma pasta definitiva, como `Documentos\Jarvis-programa`. O atalho aponta para essa pasta, então não a mova depois.
+
+Quem usa Git pode clonar:
+
+```powershell
+git clone https://github.com/Cm-Kauan/Jarvis---Marchine.git
+```
+
+### Passo 2: abra o `Instalar.cmd`
+
+Dê dois cliques em **`Instalar.cmd`**, dentro da pasta extraída. Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** > **Executar assim mesmo**: o aviso aparece porque o arquivo veio da internet e não é assinado.
+
+Ele mostra o que já existe e o que falta. Digite **`s`** e aperte Enter:
+
+![Instalador mostrando o que falta](docs/instalar.png)
+
+*Neste exemplo, o uv, o Ollama e o modelo já estavam no computador. Na primeira vez, é normal aparecer tudo como `[falta]`.*
+
+### Passo 3: espere terminar
+
+São alguns gigabytes, então o tempo depende da sua internet. Deixe a janela aberta. No fim aparece:
+
+```text
+Pronto! Abra o Jarvis pelo atalho da Área de Trabalho.
+```
+
+Se a internet cair ou algo falhar, abra o `Instalar.cmd` de novo: o que já está pronto é pulado.
+
+### Passo 4: confira (opcional)
+
+Clique com o botão direito dentro da pasta, escolha **Abrir no Terminal** e rode `.\Instalar.cmd -Verificar`. Tudo deve estar `[ok]`:
+
+![Verificação com tudo instalado](docs/verificar.png)
+
+Se o Ollama ocupar vários gigabytes, `.\Instalar.cmd -EnxugarOllama` apaga as partes feitas para placas que você não tem. Ele mostra a lista e pergunta antes.
+
+| Comando | O que faz |
+|---|---|
+| `.\Instalar.cmd -Verificar` | Mostra o que falta e o espaço usado, sem mudar nada |
+| `.\Instalar.cmd -EnxugarOllama` | Apaga do Ollama as bibliotecas das placas que você não tem. Uma atualização do Ollama as traz de volta |
+| `.\Instalar.cmd -TodasAsVozes` | Baixa também as vozes do Piper |
+
+<details>
+<summary>Instalação manual, sem o instalador</summary>
+
+Instale o [uv](https://docs.astral.sh/uv/) e o [Ollama](https://ollama.com) e, na pasta deste projeto:
+
+```powershell
+$amb = "$env:LOCALAPPDATA\AssistenteVoz\ambiente"; $py = "$amb\Scripts\python.exe"
+uv venv --python 3.13 $amb
+uv pip install --python $py --require-hashes -r requirements.lock
+ollama pull qwen3.5:4b
+& $py jarvis\baixar_modelos.py        # --todas-as-vozes inclui as do Piper
+& $py jarvis\atalhos.py               # monta o Jarvis.exe e cria o atalho
+```
+
+</details>
+
+<details>
+<summary>Onde ficam os arquivos e como mudar a pasta dos modelos</summary>
+
+Os modelos de voz vão para `%LOCALAPPDATA%\AssistenteVoz\modelos` ou para `D:\OpenJarvis`, se essa pasta existir. Para escolher outro lugar, defina a variável `JARVIS_MODELOS` antes de instalar. Se puder, deixe os modelos em um SSD: de um HD antigo, a primeira resposta pode levar mais de um minuto.
+
+O `Jarvis.exe` é compilado no seu computador a partir de `jarvis/Jarvis.cs` e não é assinado.
+
+</details>
+
+## Primeiro uso
+
+**1. Abra o Jarvis** pelo atalho da Área de Trabalho. Uma ilha pequena aparece no topo da tela, e uma apresentação curta mostra o básico. O nome é opcional.
+
+![As quatro telas da apresentação](docs/apresentacao.png)
+
+**2. Libere o microfone**, se ele não ouvir: Configurações do Windows > Privacidade e segurança > Microfone, e ligue "Permitir que aplicativos da área de trabalho acessem o microfone".
+
+**3. Chame.** Diga **"Hey Jarvis"** (com o H soprado, quase "rei Jarvis"), bata **duas palmas** ou **clique na ilha**. Quando aparecer "Pode falar…", faça o pedido. Para digitar, passe o mouse na ilha e clique no teclado.
+
+**4. Ajuste ao seu gosto.** Passe o mouse na ilha e clique na engrenagem. As mudanças valem na hora. Vale começar por estas:
+
+| Onde | O que ajustar |
+|---|---|
+| Geral | Sua cidade, para o clima, e iniciar com o Windows |
+| Chamada | "Calibrar palmas" e a sensibilidade do "Hey Jarvis" |
+| Permissões | O que ele pode usar: internet, arquivos, computador, localização |
+| Voz | Escolha uma e clique em "Ouvir esta voz" |
+
+![Chamada, Permissões, Geral e Voz](docs/primeiros-ajustes.png)
+
+Para fechar, clique com o botão direito na ilha e escolha **Fechar assistente**.
+
+## O que dizer
+
+| Para | Diga |
+|---|---|
+| Clima | "Vai chover amanhã em Santos?", e depois "e no fim de semana?" |
+| Hora, datas e contas | "Que horas são em Nova York?", "Quando é o Carnaval?", "Quanto é 15% de 200?" |
+| Moedas | "Quanto está o dólar?", "Quanto é 100 euros em reais?" |
+| Programas e sites | "Abre o Chrome e aumenta o volume", "Fecha o Discord" |
+| Música | "Bota um sonzinho aí", "Toca Djavan" (abre a busca no YouTube), "Próxima música" |
+| Memória | "Lembra que eu gosto de café sem açúcar", "O que você sabe sobre a Ana?" |
+| Tarefas | "Me lembra de comprar pão", "Quais são as minhas tarefas?" |
+| Pesquisa | "Quem é o presidente da França?" |
+| Arquivos | "Procura nos meus documentos o contrato de aluguel" |
+| Computador | "Tira um print da tela", "Bloqueia o computador" |
+| Conversa | "Me conta uma piada", "Cara ou coroa", "Repete", "Deixa pra lá" |
+
+Para encerrar, diga "só isso" ou "tchau". Se ficar em silêncio, ele também encerra.
 
 ![Configurações](docs/configuracoes.png)
+
+## Problemas comuns
+
+| O que acontece | O que fazer |
+|---|---|
+| O Windows bloqueia o `Jarvis.exe` | Abra pelo `Abrir Jarvis.cmd`, na pasta do projeto |
+| "Instale o … pelo site oficial" | Falta o winget. Instale o [uv](https://docs.astral.sh/uv/) ou o [Ollama](https://ollama.com/download) pelo site e rode o `Instalar.cmd` de novo |
+| "O Ollama não abriu" | Abra o Ollama pelo menu Iniciar e tente outra vez |
+| "Sem acesso ao microfone ou fone" | Veja o passo 2 do primeiro uso e confira o microfone padrão do Windows |
+| Não responde ao "Hey Jarvis" | Aumente a sensibilidade em Configurações > Chamada. Se acordar sozinho, diminua |
+| Não reconhece as palmas | Use "Calibrar palmas". Headsets com redução de ruído podem abafá-las |
+| Responde só por escrito | Ligue "Falar quando eu digitar" em Configurações > Voz e confira o volume |
+| A primeira resposta demora | É o modelo carregando. Veja [Se o computador ficar lento](#se-o-computador-ficar-lento) |
+| "Não consegui iniciar" | O motivo está em `%LOCALAPPDATA%\AssistenteVoz\registro.txt`. Confira se não há nada pessoal antes de colar em uma issue |
+
+### Atualizar
+
+Feche o Jarvis, baixe o ZIP novo, extraia por cima da mesma pasta e abra o `Instalar.cmd`. Suas preferências e lembranças ficam fora dessa pasta, então continuam lá.
+
+### Desinstalar
+
+1. Feche o Jarvis. Se ligou "Iniciar com o Windows", desligue antes em Configurações > Geral.
+2. Apague o atalho, a pasta do projeto e `%LOCALAPPDATA%\AssistenteVoz` (preferências, bibliotecas e modelos de voz).
+3. Para remover o modelo de linguagem, rode `ollama rm qwen3.5:4b`. O Ollama sai em Configurações do Windows > Aplicativos.
+4. As lembranças ficam em `Documentos\Jarvis`. Apague só se não quiser mais essas notas.
+
+**Vem da versão 2.0?** O OpenJarvis, o compilador C++ e o Rust não são mais usados. Depois de instalar esta versão, você pode remover o que não usar em outros projetos.
 
 ## Segundo cérebro
 
@@ -87,52 +257,7 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 - Texto vindo da internet ou de arquivos é resumido sem acesso às ferramentas, então não consegue acionar o computador.
 - Internet, arquivos, memória e controle do computador podem ser desligados separadamente nas configurações.
 
-## Instalação
-
-Não precisa de compilador nem de administrador. Baixa cerca de 5 GB, mais o Ollama:
-
-| | Tamanho |
-|---|---|
-| Bibliotecas | 0,6 GB |
-| Modelo de linguagem | 3,1 GB |
-| Voz (ouvir e falar) | 0,8 GB |
-| Ollama | 3,7 GB, dos quais até 3,6 GB são de placas de vídeo que você pode não ter |
-
-Desenvolvido e testado em **um único computador**: Windows 11, Ryzen 5 5500, 16 GB de RAM e RX 580 de 8 GB. O instalador ainda não foi testado do zero em outra máquina; se algo falhar, abra uma issue.
-
-1. Baixe este repositório (Code > Download ZIP) e extraia em uma pasta definitiva.
-2. Abra `Instalar.cmd`. Ele mostra o que falta, pede confirmação e pode ser aberto de novo: o que está pronto é pulado.
-3. Abra o **Jarvis** pelo atalho criado na Área de Trabalho. A opção de iniciar com o Windows fica em Configurações > Geral.
-
-| Comando | O que faz |
-|---|---|
-| `.\Instalar.cmd -Verificar` | Mostra o que falta e o espaço usado, sem mudar nada |
-| `.\Instalar.cmd -EnxugarOllama` | Apaga do Ollama as bibliotecas das placas que você não tem. Uma atualização do Ollama as traz de volta |
-| `.\Instalar.cmd -TodasAsVozes` | Baixa também as vozes do Piper |
-
-**Vem da versão 2.0?** O OpenJarvis, o compilador C++ e o Rust não são mais usados. Depois de instalar esta versão, você pode remover o que não usar em outros projetos.
-
-<details>
-<summary>Instalação manual</summary>
-
-Instale o [uv](https://docs.astral.sh/uv/) e o [Ollama](https://ollama.com) e, na pasta deste projeto:
-
-```powershell
-$amb = "$env:LOCALAPPDATA\AssistenteVoz\ambiente"; $py = "$amb\Scripts\python.exe"
-uv venv --python 3.13 $amb
-uv pip install --python $py --require-hashes -r requirements.lock
-ollama pull qwen3.5:4b
-& $py jarvis\baixar_modelos.py        # --todas-as-vozes inclui as do Piper
-& $py jarvis\atalhos.py               # monta o Jarvis.exe e cria o atalho
-```
-
-</details>
-
-O `Jarvis.exe` é compilado no seu computador a partir de `jarvis/Jarvis.cs` e não é assinado. Se o Windows bloqueá-lo, use `Abrir Jarvis.cmd`.
-
-Os modelos vão para `D:\OpenJarvis`, se essa pasta existir, ou para `%LOCALAPPDATA%\AssistenteVoz\modelos`. Para escolher outro lugar, defina a variável `JARVIS_MODELOS` antes. Se puder, deixe os modelos em um SSD: de um HD antigo, a primeira resposta pode levar mais de um minuto.
-
-### Se o computador ficar lento
+## Se o computador ficar lento
 
 Em Configurações > Geral, **Desempenho** define quanto o Jarvis segura:
 
@@ -192,6 +317,7 @@ $py = "$env:LOCALAPPDATA\AssistenteVoz\ambiente\Scripts\python.exe"
 & $py testes\testar_novidades.py           # cotações, fontes, conversas, cérebro e Claude simulado
 & $py testes\testar_visual.py              # ondas, cores e ordem dos sons, sem tocar nada
 & $py testes\testar_interface.py            # --imagens refaz as figuras de docs/
+& $py testes\gerar_instalacao.py            # refaz as imagens do instalador, sem instalar nada
 & $py testes\testar_vozes.py                # gera e transcreve cada voz instalada
 & $py testes\testar_nucleo.py               # precisa do Ollama
 & $py testes\testar_ferramentas.py memoria  # ou: pc, internet, arquivos (Ollama)

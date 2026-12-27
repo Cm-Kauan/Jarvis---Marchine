@@ -4,7 +4,8 @@ import time
 
 from apoio import prefs
 
-import torch  # noqa: F401
+import asyncio  # noqa: F401  (antes de trocar o Popen, que ele estende)
+
 import assistente as m
 import ferramentas as f
 
@@ -18,15 +19,13 @@ f.subprocess.run = lambda a, **k: feitos.append(tuple(a)) if a[0] == "shutdown" 
 f.user32.PostMessageW = lambda *a: feitos.append(("fechar",))
 
 a = m.Assistente(lambda *x: None, lambda v: None)
-a.config, a.pref = m.load_config(), prefs
-a.host, a.modelo = "http://127.0.0.1:11434", a.config.intelligence.default_model
-a.motor = m.setup_security(a.config, m.get_engine(a.config, "ollama")[1], m.EventBus(record_history=False)).engine
+a.pref = prefs
 if sys.argv[1] == "memoria":
     for fato in ("eu me chamo Rui", "eu sou vegetariano", "minha irmã se chama Ana Souza e mora em Recife", "meu projeto Horta Viva começa em março"):
         f.memoria.lembrar(fato)
 grupos = {
     "memoria": [["Qual é o meu nome?"], ["O que você sabe sobre a Ana?"], ["Em que cidade a minha irmã mora?"], ["Me sugere um prato para o jantar."], ["Quando começa a Horta Viva?"], ["Quem foi Santos Dumont?"]],
-    "internet": [["Como está o clima hoje?", "Moro em Curitiba."], ["E amanhã, vai chover?"], ["Quantos estados tem o Brasil?"], ["Quanto está o dólar hoje?"], ["Quem é o presidente da França?"]],
+    "internet": [["Como está o clima hoje?", "Moro em Curitiba."], ["E amanhã, vai chover?"], ["Quantos estados tem o Brasil?"], ["Quanto está o dólar hoje?"], ["Quem é o presidente da França?"], ["Quanto é 50 euros em reais?"], ["Qual é a população de Recife?"]],
     "arquivos": [["O que os meus documentos dizem sobre exportar os dados do aplicativo de finanças?"], ["Procura nos meus arquivos sobre xilofone quântico"], ["Fecha o Spotify"]],
     "pc": [["Abre o Discord"], ["Abre o YouTube"], ["Abre a pasta de downloads"], ["Coloca o volume em 30"], ["Pula essa música"], ["Desliga o computador", "Não, deixa."], ["Desliga o computador", "Sim."], ["Tira um print da tela"], ["Que horas são?"], ["Me conta uma piada"]],
 }

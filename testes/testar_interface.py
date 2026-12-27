@@ -2,10 +2,11 @@
 import importlib.machinery
 import importlib.util
 import sys
+from datetime import datetime
 
 from apoio import RAIZ, TEMP, confere, fim, prefs, preferencias
 
-prefs["cor"], prefs["apresentado"], prefs["cofre"] = "azul", True, str(TEMP / "Documentos" / "Jarvis")
+prefs["sons"], prefs["cor"], prefs["apresentado"], prefs["cofre"] = True, "azul", True, str(TEMP / "Documentos" / "Jarvis")
 carregador = importlib.machinery.SourceFileLoader("ilha", str(RAIZ / "jarvis" / "ilha.pyw"))
 ilha_ = importlib.util.module_from_spec(importlib.util.spec_from_loader("ilha", carregador))
 carregador.exec_module(ilha_)
@@ -19,6 +20,7 @@ import painel  # noqa: E402
 import vozes  # noqa: E402
 
 app = QApplication(sys.argv)
+painel.atalhos.inicia_com_windows = lambda: False  # o padrão, e não o deste computador
 fotos = {}
 
 
@@ -35,12 +37,17 @@ class Falso:
         self.recebido.append(("mudou", chave))
 
 
-def foto(nome, largura=0, altura=0):
+def foto(nome, fundo="#4A6B8A"):
     ilha.tempo = 0.75
     ilha.desde = 0
+    ilha.palco.demorou = 0.0  # o tempo daqui é o do teste, não o de uma resposta
+    ilha.ondas.nivel(0.4)
+    for _ in range(60):  # o relógio está desligado: abre as ondas até a pose do estado
+        ilha.ondas.passo(0.033)
+        ilha.palco.passo(0.033, 0.4, ilha.estado)
     imagem = QImage(ilha.size() * 2, QImage.Format_ARGB32)
     imagem.setDevicePixelRatio(2)
-    imagem.fill(QColor("#4A6B8A"))
+    imagem.fill(QColor(fundo))
     ilha.render(imagem)
     fotos[nome] = imagem
 
@@ -66,9 +73,14 @@ for nome, estado, texto, tarefa, sobre in (
         ("clima", "falando", "Agora em Curitiba faz 27 graus, parcialmente nublado. Mínima de 22 e máxima de 34 graus, com 78% de chance de chuva.", "clima", False),
         ("memoria", "falando", "Certo, vou lembrar disso.", "memoria", False),
         ("internet", "tarefa", "Pesquisando na internet…", "internet", False), ("abrir", "falando", "Abrindo Discord.", "abrir", False),
+        ("musica", "pergunta", "O que você quer ouvir? Diga um artista, uma música ou um estilo.", "", False),
         ("erro", "erro", "Sem acesso ao microfone ou fone", "", False), ("parada", "dormindo", "", "", True)):
     ilha.sobre = sobre
     ilha.nivel = 0.4
+    if dito := {"clima": "Como está o clima em Curitiba?", "memoria": "Lembra que eu gosto de café sem açúcar", "internet": "Quem é o presidente da França?",
+                "abrir": "Abre o Discord", "musica": "Bota um sonzinho aí"}.get(nome):
+        ilha.mudar("ouvindo", "")
+        ilha.mudar("pensando", dito)
     ilha.mudar(estado, texto, tarefa)
     assentar()
     foto(nome)
@@ -101,7 +113,7 @@ prefs["voz"] = "mistura"
 ilha.abrir_painel()
 assentar()
 n = ilha.painel
-for i in range(5):
+for i in range(8):
     n.ir(i)
     QTest.qWait(60)
     foto(f"painel{i}")
@@ -141,6 +153,90 @@ n.fechar.emit()
 esperar(lambda: ilha.painel is None)
 confere("painel fecha", ilha.painel, None)
 
+# ---------- aparência ----------
+ilha.abrir_painel(3)
+assentar()
+n = ilha.painel
+botoes = {b.accessibleName(): b for b in n.findChildren(painel.QPushButton) if b.accessibleName()}
+for nome, chave, valor in (("Tema: Claro", "tema", "claro"), ("Cor verde", "cor", "verde"), ("Lugar na tela: Direita", "lado", "direita"),
+                           ("Altura na tela: Embaixo", "borda", "base")):
+    botoes[nome].click()
+    confere(f"{nome} é guardado", prefs[chave], valor)
+confere("cor chega à ilha", ilha.cor, "#30D158")
+confere("ondas seguem a cor", (ilha.ondas._cores["principal"], n.previa.ondas._cores["principal"]), ("#30d158", "#30d158"))
+n._guardar_cores_das_ondas(painel.temas.ondas(n.p) | {"principal": "#ff00ff"})
+confere("cor própria das ondas vale", (ilha.cor, ilha.ondas._cores["principal"]), ("#30D158", "#ff00ff"))
+botoes["Cor laranja"].click()
+confere("trocar a cor volta a unir as duas", ilha.ondas._cores["principal"], "#ff9f0a")
+n.ir(3)
+antes = n.previa.grab().toImage()
+n._salvar("tamanho", 80)
+confere("a prévia muda sem apertar Pronto", n.previa.grab().toImage() != antes)
+cidade = next(c for c in n.findChildren(painel.QLineEdit) if c.placeholderText() == "Sua cidade")
+n.ir(7)
+cidade.clear()
+QTest.keyClicks(cidade, "Recife")
+esperar(lambda: prefs["cidade"] == "Recife")
+confere("cidade é guardada sem apertar Pronto", prefs["cidade"], "Recife")
+confere("painel continua dentro da janela", ilha.rect().contains(n.geometry()))
+prefs["tamanho"] = 130
+n.mudou.emit("tamanho")
+n.fechar.emit()
+esperar(lambda: ilha.painel is None)
+ilha.mudar("pensando", "Me conta tudo")
+ilha.mudar("falando", "Uma resposta bem comprida para conferir o maior tamanho. " * 8)
+assentar()
+r, e = ilha._area(ilha.w, ilha.h), ilha.escala
+confere("ilha grande cabe na janela", r.left() >= 0 and r.top() >= 0 and r.right() * e <= ilha.width() and r.bottom() * e <= ilha.height())
+confere("a pergunta continua na tela", ilha.palco.pergunta, "Me conta tudo")
+foto("longa")
+prefs["tela_aberta"] = False
+ilha._mudou("tela_aberta")
+ilha.mudar("ouvindo", "")
+assentar()
+confere("tela pequena continua disponível", ilha.h < 120)
+prefs["tela_aberta"] = True
+ilha.mudar("dormindo", "")
+prefs.update(tema="preto", cor="azul", lado="centro", borda="topo", tamanho=100)
+ilha._mudou("tema")
+ilha.posicionar()
+
+# ---------- cérebro ----------
+import conversas  # noqa: E402
+
+for i, (pergunta, resposta, ferramenta) in enumerate((
+        ("Quando plantar tomate?", "Entre agosto e janeiro.", ""), ("Como podar tomate cereja?", "Tire os brotos laterais.", ""),
+        ("Quanto está o dólar?", "O dólar está em R$ 5,65.", "cotacao"), ("Quanto está o euro?", "O euro está em R$ 6,06.", "cotacao"),
+        ("Como está o clima?", "Sol, 28 graus.", "previsao_do_tempo"), ("Vai chover amanhã?", "Pouca chance.", "previsao_do_tempo"),
+        ("Quais praias ficam perto da Ana Souza?", "Boa Viagem é a mais próxima.", ""), ("Receita de café gelado", "Café coado, gelo e leite.", ""),
+        ("Que adubo usar na Horta Viva?", "Composto orgânico.", ""), ("Quem foi Santos Dumont?", "Um inventor brasileiro.", ""))):
+    conversas.guardar(pergunta, resposta, ferramenta, datetime(2026, 12, 1 + i, 10 + i, 15))
+ilha.abrir_cerebro()
+QTest.qWait(300)
+janela = ilha.janela
+esperar(lambda: not janela.cerebro.mapa.relogio.isActive(), 15000)
+confere("o cérebro para de se mexer", janela.cerebro.mapa.relogio.isActive(), False)
+nos = janela.cerebro.mapa.g.nos
+qual = lambda nome: next(i for i, no in enumerate(nos) if no.nome == nome)  # noqa: E731
+fotos["cerebro"] = janela.grab().toImage()
+QTest.mouseClick(janela.cerebro.mapa, Qt.LeftButton, Qt.NoModifier, janela.cerebro.mapa._tela(qual("Horta Viva")).toPoint())
+confere("clique mostra os detalhes", (janela.cerebro.cartao.isVisible(), janela.cerebro.nome.text()), (True, "Horta Viva"))
+mapa = janela.cerebro.mapa
+confere("o cartão não cobre o ponto escolhido", mapa._tela(mapa.escolha).x() < janela.cerebro.cartao.x())
+janela.cerebro.campo.setText("euro")
+QTest.keyClick(janela.cerebro.campo, Qt.Key_Return)
+confere("busca chega à conversa", janela.cerebro.nome.text(), "Quanto está o euro?")
+antes = len(conversas.todas())
+janela.cerebro.tirar.click()
+confere("apagar pede segundo clique", len(conversas.todas()), antes)
+janela.cerebro.tirar.click()
+confere("apaga pelo cérebro", len(conversas.todas()), antes - 1)
+janela.cerebro.ligar.click()
+confere("liga guardar conversas", prefs["conversas"])
+janela.close()
+esperar(lambda: ilha.janela is None)
+confere("janela do cérebro fecha", ilha.janela, None)
+
 prefs["apresentado"] = False
 ilha.apresentar()
 assentar()
@@ -156,10 +252,19 @@ confere("apresentação termina", (ilha.painel, prefs["apresentado"]), (None, Tr
 confere("nome vai para a memória", "Rui" in memoria.contexto("oi"))
 
 if "--imagens" in sys.argv:
-    def montar(arquivo, nomes, colunas, larg, alt):
+    prefs.update(cor="azul", tema="preto", lado="centro", tamanho=100, opacidade=100, altura="cima", ondas_da_cor=True, tela_aberta=True)
+    for nome, cor, tema in (("capa", "azul", "preto"), ("tema0", "azul", "preto"), ("tema1", "verde", "grafite"), ("tema2", "laranja", "noite"), ("tema3", "roxo", "claro")):
+        prefs.update(cor=cor, tema=tema)
+        ilha._mudou("tema")
+        ilha.mudar("ouvindo", "")
+        ilha.mudar("pensando", "Como está o clima em Curitiba?")
+        ilha.mudar("falando", "Agora em Curitiba faz 27 graus, parcialmente nublado.", "clima")
+        assentar()
+        foto(nome, "#0D1117" if nome == "capa" else "#4A6B8A")
+    def montar(arquivo, nomes, colunas, larg, alt, fundo="#4A6B8A"):
         linhas = -(-len(nomes) // colunas)
         folha = QImage(larg * colunas * 2, alt * linhas * 2, QImage.Format_RGB32)
-        folha.fill(QColor("#4A6B8A"))
+        folha.fill(QColor(fundo))
         p = QPainter(folha)
         for i, nome in enumerate(nomes):
             f = fotos[nome].copy((ilha.width() - larg), 0, larg * 2, min(alt * 2, ilha.height() * 2))
@@ -168,9 +273,12 @@ if "--imagens" in sys.argv:
         p.end()
         folha.save(str(arquivo))
     destino = RAIZ / "docs"
-    montar(destino / "ilha.png", ["ouvindo", "pensando", "clima", "memoria", "internet", "abrir", "digitar", "pergunta", "erro", "parada"], 2, 570, 125)
-    montar(destino / "configuracoes.png", [f"painel{i}" for i in range(4)], 2, 724, 550)
-    montar(TEMP.parent / "jarvis-outras.png" if "--extra" in sys.argv else destino / "apresentacao.png",
-           ["apresentacao0", "apresentacao1", "apresentacao2", "painel4"] if "--extra" in sys.argv else ["apresentacao0", "apresentacao2"], 2, 724, 550)
+    fotos["cerebro"].save(str(destino / "cerebro.png"))
+    montar(destino / "ilha.png", ["ouvindo", "internet", "clima", "abrir"], 2, 680, 392)
+    montar(destino / "temas.png", [f"tema{i}" for i in range(4)], 2, 680, 392)
+    montar(destino / "primeiros-ajustes.png", ["painel4", "painel6", "painel7", "painel0"], 2, 724, 550)
+    montar(destino / "capa.png", ["capa"], 1, 680, 392, "#0D1117")
+    montar(destino / "configuracoes.png", [f"painel{i}" for i in (0, 1, 3, 5)], 2, 724, 550)
+    montar(destino / "apresentacao.png", [f"apresentacao{i}" for i in range(4)], 2, 724, 550)
 ilha.hide()
 fim()

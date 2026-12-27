@@ -1,7 +1,7 @@
 """O que o assistente pode fazer além de conversar.
 
 Cada ferramenta devolve ("fala", texto pronto), ("dados", material para o modelo
-resumir) ou ("pergunta", texto, continuação). Não há ferramenta para apagar
+resumir, resultados da internet se houver) ou ("pergunta", texto, continuação). Não há ferramenta para apagar
 arquivos nem para executar comandos livres, de propósito.
 """
 
@@ -15,11 +15,17 @@ import re
 import subprocess
 import time
 import webbrowser
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from urllib.parse import quote_plus, urlparse
+from zoneinfo import ZoneInfo
 
 import httpx
 
+import cotacoes
+import conversa
+import entender
+import localizacao
 import memoria
 import preferencias
 from textos import palavras as _palavras
@@ -48,31 +54,152 @@ CEU = {0: "céu limpo", 1: "céu quase limpo", 2: "parcialmente nublado", 3: "nu
        82: "pancadas de chuva fortes", 95: "tempestade", 96: "tempestade com granizo", 99: "tempestade com granizo"}
 
 
-def previsao_do_tempo(cidade: str = "", dia: str = "hoje"):
-    salva = preferencias.ler().get("cidade", "")
-    cidade = cidade.strip() or salva
-    if not cidade:
-        return "pergunta", "De qual cidade?", lambda resposta: previsao_do_tempo(nome_da_cidade(resposta), dia)
+ESTADOS = {"ac": "acre", "al": "alagoas", "ap": "amapa", "am": "amazonas", "ba": "bahia", "ce": "ceara", "df": "distrito federal", "es": "espirito santo",
+           "go": "goias", "ma": "maranhao", "mt": "mato grosso", "ms": "mato grosso do sul", "mg": "minas gerais", "pa": "para", "pb": "paraiba", "pr": "parana",
+           "pe": "pernambuco", "pi": "piaui", "rj": "rio de janeiro", "rn": "rio grande do norte", "rs": "rio grande do sul", "ro": "rondonia", "rr": "roraima",
+           "sc": "santa catarina", "sp": "sao paulo", "se": "sergipe", "to": "tocantins"}
+
+
+def achar_lugar(texto: str) -> dict | None:
+    """O lugar com o mesmo nome do que foi dito, ou None. Um nome só parecido não serve."""
+    nome, _, regiao = (simples(p) for p in texto.partition(","))
+    if not regiao and (m := re.fullmatch(rf"(.+) ({'|'.join(ESTADOS)})", nome)):
+        nome, regiao = m.groups()
+    if not regiao and (m := re.fullmatch(rf"(.+) ({'|'.join(sorted(ESTADOS.values(), key=len, reverse=True))})", nome)):
+        nome, regiao = m.groups()
+    regiao = ESTADOS.get(regiao, regiao)
+    nome = {"nova york": "nova iorque", "new york": "nova iorque", "bh": "belo horizonte", "floripa": "florianopolis", "sampa": "sao paulo", "sp": "sao paulo", "rj": "rio de janeiro", "rio": "rio de janeiro"}.get(nome, nome)
     achados = httpx.get("https://geocoding-api.open-meteo.com/v1/search", timeout=10,
-                        params={"name": cidade.split(",")[0], "count": 5, "language": "pt"}).json().get("results")
-    if not achados:
-        return "fala", f"Não encontrei a cidade {cidade}."
-    lugar = achados[0]
-    if not salva:
-        preferencias.guardar(cidade=lugar["name"])
+                        params={"name": nome, "count": 20, "language": "pt"}).json().get("results") or []
+    iguais = [a for a in achados if simples(a["name"]) == nome]
+    if regiao:
+        iguais = [a for a in iguais if regiao in {simples(a.get(c) or "") for c in ("admin1", "admin2", "admin3", "country")}]
+    if iguais:  # nomes repetidos: o maior, com preferência pelo Brasil; sem população, bairro (PPLX) ganha de povoado
+        return max(iguais, key=lambda a: ((a.get("population") or (1000 if a.get("feature_code") == "PPLX" else 1)) * (20 if a.get("country_code") == "BR" else 1)))
+    if not achados and not regiao and len(nome.split()) > 1:  # "Lisboa Portugal": a última palavra é a região
+        antes, _, fim = nome.rpartition(" ")
+        return achar_lugar(f"{antes}, {fim}")
+    grande = next(iter(achados), None)  # "Nova York" volta como "Nova Iorque"; só vale para cidade grande e nome próximo
+    if grande and not regiao and (grande.get("population") or 0) >= 300_000 and difflib.SequenceMatcher(None, nome, simples(grande["name"])).ratio() >= 0.6:
+        return grande
+    r = httpx.get("https://nominatim.openstreetmap.org/search", timeout=10, headers={"User-Agent": "assistente-de-voz-local/2.1"},  # bairros
+                  params={"q": f"{nome}, {regiao}".strip(", "), "format": "jsonv2", "limit": 5, "countrycodes": "br", "addressdetails": 1, "accept-language": "pt-BR"})
+    r.raise_for_status()
+    for a in r.json():
+        if a.get("category") in ("place", "boundary") and simples(a.get("name") or "") == nome:
+            e = a.get("address", {})
+            return {"name": a["name"], "latitude": float(a["lat"]), "longitude": float(a["lon"]), "country_code": "BR",
+                    "admin1": next((e[c] for c in ("city", "town", "municipality", "state") if e.get(c)), "")}
+    return None
+
+
+def nome_do_lugar(l: dict) -> str:
+    """Com o estado ou o país, para dar para perceber se é o lugar errado."""
+    regiao = l.get("admin1") if l.get("country_code", "BR") == "BR" else l.get("country")
+    return f"{l['name']}, {regiao}" if regiao and simples(regiao) != simples(l["name"]) else l["name"]
+
+
+def previsao_do_tempo(cidade: str = "", dia: str = "hoje"):
+    dia = simples(dia)
+    if "ontem" in dia:
+        return "fala", "Só consigo ver o tempo de hoje em diante."
+    cidade = entender.lugar(re.sub(r"\s*,\s*", " em ", simples(cidade.replace(",", " virgula ")).replace("virgula", ",")))  # o modelo também manda "momento"
+    salva = preferencias.ler().get("cidade", "")
+    if not cidade and localizacao.ligada():
+        try:
+            aqui = localizacao.onde()
+            return "fala", _tempo({"name": aqui.cidade, "latitude": aqui.latitude, "longitude": aqui.longitude}, dia)
+        except localizacao.SemLocalizacao as erro:  # segue com a cidade salva
+            print("Localização:", erro)
+    if not cidade and not salva:
+        return "pergunta", "De qual cidade?", lambda resposta: _tempo_da_resposta(resposta, dia, True)
+    achado = achar_lugar(cidade or salva)
+    if achado is None:
+        return "pergunta", f"Não encontrei o lugar {(cidade or salva).title()}. De qual cidade você quer saber?", lambda resposta: _tempo_da_resposta(resposta, dia, False)
+    return "fala", _tempo(achado, dia)
+
+
+def _tempo_da_resposta(resposta: str, dia: str, guardar: bool):
+    if any(p[0] not in (previsao_do_tempo, definir_cidade) for p in entender_pedidos(resposta)):
+        return comando_direto(resposta)  # em vez da cidade, pediu outra coisa
+    cidade = nome_da_cidade(resposta)
+    achado = achar_lugar(cidade)
+    if achado is None:  # sem insistir: a pessoa pode ter mudado de assunto
+        return "fala", f"Também não encontrei {cidade}. Tente com o estado, como Santos SP."
+    if guardar:
+        preferencias.guardar(cidade=", ".join(filter(None, (achado["name"], achado.get("admin1")))))
+    return "fala", _tempo(achado, dia)
+
+
+def _dias_pedidos(dia: str, hoje: date) -> list[int] | None:
+    """Quantos dias à frente de hoje; None se for longe demais para prever."""
+    if "depois de amanha" in dia:
+        return [2]
+    if "amanha" in dia:
+        return [1]
+    ate = lambda n: (n - hoje.weekday()) % 7  # noqa: E731
+    if "fim de semana" in dia:
+        return [0] if hoje.weekday() == 6 else [ate(5), ate(5) + 1]
+    if "semana" in dia:
+        return list(range(7))
+    if "feriado" in dia:
+        falta = (entender.proximo_feriado(hoje) - hoje).days
+        return [falta] if falta < 15 else None
+    for n, nome in enumerate(entender.SEMANA):
+        if nome in dia:
+            return [ate(n)]
+    if m := re.search(r"dia (\d+)", dia):
+        return next(([i] for i in range(15) if (hoje + timedelta(i)).day == int(m.group(1))), None)
+    return [0]
+
+
+def _tempo(lugar: dict, dia: str) -> str:
     d = httpx.get("https://api.open-meteo.com/v1/forecast", timeout=10, params={
-        "latitude": lugar["latitude"], "longitude": lugar["longitude"], "timezone": "auto", "forecast_days": 2,
+        "latitude": lugar["latitude"], "longitude": lugar["longitude"], "timezone": "auto", "forecast_days": 15,
         "current": "temperature_2m,weather_code",
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"}).json()
-    i = 1 if "amanh" in simples(dia) else 0
-    dd = d["daily"]
-    minima, maxima, chuva = (round(dd[c][i] or 0) for c in ("temperature_2m_min", "temperature_2m_max", "precipitation_probability_max"))
-    if i:
-        inicio = f"Amanhã em {lugar['name']}: {CEU.get(dd['weather_code'][1], 'tempo variável')}"
-    else:
+    dd, onde = d["daily"], nome_do_lugar(lugar)
+    hoje = date.fromisoformat(dd["time"][0])
+    quais = _dias_pedidos(dia, hoje)
+    if quais is None:
+        return "Só consigo prever o tempo para os próximos 15 dias."
+    dado = lambda campo, i: round(dd[campo][i] or 0)  # noqa: E731
+    resumo = lambda i: (f"Mínima de {dado('temperature_2m_min', i)} e máxima de {dado('temperature_2m_max', i)} graus, "  # noqa: E731
+                        f"com {dado('precipitation_probability_max', i)}% de chance de chuva")
+    nome = lambda i: {0: "hoje", 1: "amanhã", 2: "depois de amanhã"}.get(i, DIAS[(hoje + timedelta(i)).weekday()])  # noqa: E731
+    if len(quais) > 2:
+        molhados = [nome(i) for i in quais if dado("precipitation_probability_max", i) >= 50]
+        chuva = "chuva mais provável " + ", ".join(molhados) if molhados else "sem dia com chuva provável"
+        frio, calor = min(dado("temperature_2m_min", i) for i in quais), max(dado("temperature_2m_max", i) for i in quais)
+        return f"Nos próximos 7 dias em {onde}: entre {frio} e {calor} graus, {chuva}. Fonte: Open-Meteo."
+    if quais == [0]:
         agora = d["current"]
-        inicio = f"Agora em {lugar['name']} faz {round(agora['temperature_2m'])} graus, {CEU.get(agora['weather_code'], 'tempo variável')}"
-    return "fala", f"{inicio}. Mínima de {minima} e máxima de {maxima} graus, com {chuva}% de chance de chuva."
+        return f"Agora em {onde} faz {round(agora['temperature_2m'])} graus, {CEU.get(agora['weather_code'], 'tempo variável')}. {resumo(0)}. Fonte: Open-Meteo."
+    partes = [f"{nome(i).capitalize()} em {onde}: {CEU.get(dd['weather_code'][i], 'tempo variável')}. {resumo(i)}" for i in quais]
+    return ". ".join(partes) + ". Fonte: Open-Meteo."
+
+
+def converter_reais(moeda: str = "dolar", reais: str = "1"):
+    try:
+        return "fala", cotacoes.frase_em_moeda(moeda, float(reais))
+    except (LookupError, httpx.HTTPError):
+        return "fala", "Não consegui a cotação agora, e prefiro não chutar um valor."
+
+
+def onde_estou():
+    try:
+        l = localizacao.onde()
+    except localizacao.SemLocalizacao as erro:
+        return "fala", str(erro)
+    margem = f"{l.metros / 1000:.0f} km" if l.metros >= 1500 else f"{max(l.metros, 100):.0f} metros"
+    return "fala", f"Pelo Windows, você está em {l.nome}, com margem de erro de uns {margem}."
+
+
+def cotacao(moeda: str = "dolar", quantidade: str = "1"):
+    try:
+        return "fala", cotacoes.frase(moeda, float(quantidade))
+    except (LookupError, httpx.HTTPError):
+        return "fala", "Não consegui a cotação agora, e prefiro não chutar um valor."
 
 
 def nome_da_cidade(texto: str) -> str:
@@ -86,6 +213,11 @@ def definir_cidade(cidade: str = ""):
 
 
 def pesquisar_internet(busca: str = ""):
+    if preferencias.ler()["claude"]:
+        resposta = perguntar_ao_claude(busca)
+        if resposta[1] not in _falhas_do_claude:
+            return resposta
+        print("Claude não respondeu; pesquisa comum")
     from ddgs import DDGS
 
     achados = []
@@ -96,9 +228,38 @@ def pesquisar_internet(busca: str = ""):
             print("Busca:", buscador, type(erro).__name__)
         if achados:
             break
+    achados = [a for a in achados if urlparse(a.get("href") or "").hostname]  # sem endereço não há fonte para citar
     if not achados:
         return "fala", "Não encontrei nada na internet sobre isso."
-    return "dados", "\n".join(f"- {a['title']}: {a['body'][:450]}" for a in achados)
+    achados = [{"titulo": a["title"], "texto": a["body"][:450], "site": (urlparse(a["href"]).hostname or "").removeprefix("www.")} for a in achados]
+    return "dados", "\n".join(f"- {a['titulo']} ({a['site']}): {a['texto']}" for a in achados), achados
+
+
+_falhas_do_claude: set[str] = set()
+parar_claude = lambda: False  # noqa: E731  (o assistente troca pelo clique que interrompe)
+
+
+def perguntar_ao_claude(texto: str = ""):
+    if not texto.strip():
+        return "pergunta", "O que você quer perguntar ao Claude?", perguntar_ao_claude
+    if not preferencias.ler()["claude"]:
+        return "fala", "O Claude está desligado. Você pode ligar nas configurações, na página Claude."
+    import claude
+
+    cidade = ""
+    if localizacao.ligada() and re.search(r"\b(perto|aqui|proxim\w+|minha (cidade|regiao)|na regiao)\b", simples(texto)):
+        try:
+            cidade = localizacao.onde().nome
+        except (localizacao.SemLocalizacao, httpx.HTTPError):
+            pass
+    try:
+        r = claude.perguntar(texto, cidade, parar_claude)
+    except claude.ErroClaude as erro:
+        _falhas_do_claude.add(str(erro))
+        return "fala", str(erro)
+    if r.fontes:
+        return "fala", f"{r.texto} Fonte: {', '.join(r.fontes)}."
+    return "fala", r.texto
 
 
 # ---------- arquivos (somente leitura) ----------
@@ -263,6 +424,15 @@ def abrir_memoria():
     return "fala", "Abrindo a minha memória."
 
 
+ao_abrir_cerebro = None  # a interface abre a janela
+
+
+def abrir_cerebro():
+    if ao_abrir_cerebro:
+        ao_abrir_cerebro()
+    return "fala", "Abrindo o meu cérebro."
+
+
 def _disse_sim(resposta: str) -> bool:
     r = simples(resposta)
     return bool(re.match(r"(sim|pode|confirmo|quero|isso|claro)\b", r)) and not re.search(r"\bnao\b", r)
@@ -270,37 +440,45 @@ def _disse_sim(resposta: str) -> bool:
 
 def _comando_de_memoria(texto: str) -> tuple | None:
     """Usa o texto original, para guardar acentos e nomes como foram ditos."""
-    t = re.sub(r"^\W*(?:(?:hey |ei |oi |rei )?jarvis\W+)?(?:por favor\W+)?(?:(?:voc[eê] )?(?:pode|poderia|consegue) )?", "", texto.strip(), flags=re.I)
+    t = re.sub(r"^\W*(?:(?:hey |ei |oi |rei )?jarvis\W+)?(?:por favor\W+)?(?:(?:eu )?(?:quero|preciso) que (?:voc[eê] )?|(?:voc[eê] )?(?:pode|poderia|consegue) )?", "", texto.strip(), flags=re.I)
     t = t.rstrip(" .!")
 
     def casa(padrao: str):
         return re.match(padrao, t, re.I | re.S)
 
     if m := casa(r"(?:me )?(?:anot[ae]r?|guard[ae]r?|registr[ae]r?)(?: a[ií])? (?:uma |a |essa |esta |minha )?ideia\b\W*(?:de |que |sobre )?(.*)"):
-        return tentar(anotar_ideia, m.group(1))
+        return _pedido(anotar_ideia, m.group(1))
     if m := casa(r"(?:me )?(?:anot[ae]r?|escrev[ae]r?|registr[ae]r?|coloc\w+)(?: a[ií])? no (?:meu )?di[aá]rio\b\W*(?:que )?(.*)"):
-        return tentar(anotar_diario, m.group(1))
+        return _pedido(anotar_diario, m.group(1))
     if m := casa(r"(?:me )?(?:anot[ae]r?|adicion[ae]r?|coloc\w+|cri[ae]r?)(?: a[ií])? (?:uma |a |essa )?(?:nova )?tarefa\b\W*(?:de |que )?(.*)"):
-        return tentar(anotar_tarefa, m.group(1))
+        return _pedido(anotar_tarefa, m.group(1))
+    if m := casa(r"n[aã]o (?:me )?(?:deixa? eu )?(?:se )?esque[cç][ae]r? (que|de) (.+)"):
+        return _pedido(lembrar if simples(m.group(1)) == "que" else anotar_tarefa, m.group(2))
+    if m := casa(r"me lembr[ae]r? (hoje|amanh[aã]|depois de amanh[aã]|(?:na|no) \w+(?:-feira)?|[aà]s? \d[\dh:]*(?: horas)?) (?:de |que )?(.+)"):
+        return _pedido(anotar_tarefa, f"{m.group(2)} ({m.group(1)})")
     if m := casa(r"(?:me )?lembr[ae]r? de (.+)"):
-        return None if t.endswith("?") else tentar(anotar_tarefa, m.group(1))
-    if casa(r"(?:quais (?:s[aã]o )?(?:as )?minhas tarefas|o que (?:eu )?tenho (?:para|pra) fazer|(?:me )?(?:mostr[ae]|l[eê]|leia) (?:as )?(?:minhas )?tarefas)\??$"):
-        return tentar(ver_tarefas)
+        return None if t.endswith("?") else _pedido(anotar_tarefa, m.group(1))
+    if casa(r"(?:(?:quais (?:s[aã]o )?)?(?:as )?minhas tarefas|o que (?:eu )?tenho (?:para|pra|que|de) fazer(?: hoje| agora)?|(?:me )?(?:mostr[ae]|l[eê]|leia) (?:as )?(?:minhas )?tarefas)\??$"):
+        return _pedido(ver_tarefas)
     if m := casa(r"(?:conclu[aií]\w*|marc\w+ como feita|terminei|finalizei) (?:a |minha )?tarefa (?:de )?(.+)"):
-        return tentar(concluir_tarefa, m.group(1))
-    if m := casa(r"(?:se )?(?:lembr[ae]r?|guard[ae]r?|memoriz[ae]r?|anot[ae]r?|grav[ae]r?)(?: a[ií]| isso| na mem[oó]ria| na sua mem[oó]ria)*(?: que\b|:)\s*(.*)"):
-        return None if t.endswith("?") else tentar(lembrar, m.group(1))
-    if casa(r"(?:abr[aei]r?|mostr[ae]r?) (?:a |sua |a sua |minha )?(?:mem[oó]ria|segundo c[eé]rebro)$"):
-        return tentar(abrir_memoria)
+        return _pedido(concluir_tarefa, m.group(1))
+    if m := casa(r"(?:se )?(?:lembr[ae](?:r|-se| se)?|guard[ae]r?|memoriz[ae]r?|anot[ae]r?|grav[ae]r?)(?: a[ií]| isso| na mem[oó]ria| na sua mem[oó]ria)*(?: que\b|:)\s*(.*)"):
+        return None if t.endswith("?") else _pedido(lembrar, m.group(1))
+    if m := casa(r"anot[ae]r?(?: a[ií])?:? (?!isso$|tudo$)(\w+)( .+)"):  # "anota comprar leite"
+        return _pedido(anotar_tarefa if re.search(r"[aei]r$", m.group(1), re.I) else lembrar, m.group(1) + m.group(2))
+    if casa(r"(?:abr[aei]r?|mostr[ae]r?) (?:a |sua |a sua |minha )?(?:mem[oó]ria|notas)$"):
+        return _pedido(abrir_memoria)
+    if casa(r"(?:abr[aei]r?|mostr[ae]r?|ver) (?:o |seu |o seu |meu |o meu )?(?:segundo )?c[eé]rebro$"):
+        return _pedido(abrir_cerebro)
     if m := casa(r"(?:esque[cç][ae]r?) (?:que |sobre |d[eoa] )?(.+)"):
         # "esquece isso" só vale para algo guardado agora; senão, é modo de falar.
         if simples(m.group(1)) == "isso" and _ultima is None:
             return None
-        return tentar(esquecer, m.group(1))
+        return _pedido(esquecer, m.group(1))
     if m := casa(r"o que (?:[eé] que )?(?:voc[eê] )?(?:sabe|lembra|tem guardado|tem anotado|guardou|anotou) (?:sobre |de |da |do )(?:[oa]s? )?(.+?)\??$"):
         # Assunto que não está na memória pode ser uma pergunta comum.
         if simples(m.group(1)) == "mim" or not preferencias.ler()["memoria"] or memoria.buscar(m.group(1), 1):
-            return tentar(consultar_memoria, m.group(1))
+            return _pedido(consultar_memoria, m.group(1))
     return None
 
 
@@ -323,7 +501,7 @@ def _listar_aplicativos() -> dict[str, tuple[str, str]]:
 APELIDOS = {"navegador": "google chrome", "chrome": "google chrome", "vscode": "visual studio code", "vs code": "visual studio code",
             "zap": "whatsapp", "explorador": "explorador de arquivos", "arquivos": "explorador de arquivos", "configuracao": "configuracoes",
             "loja": "microsoft store", "cmd": "prompt de comando", "red dead": "red dead redemption 2", "epic games": "epic games launcher",
-            "minecraft": "minecraft launcher"}
+            "minecraft": "minecraft launcher", "email": "gmail", "e mail": "gmail"}
 
 
 def _achar(nome: str, opcoes) -> str | None:
@@ -333,7 +511,7 @@ def _achar(nome: str, opcoes) -> str | None:
     contem = sorted((o for o in opcoes if re.search(rf"\b{re.escape(nome)}\b", o)), key=len)
     if contem:
         return contem[0]
-    perto = difflib.get_close_matches(nome, list(opcoes), 1, 0.75)
+    perto = difflib.get_close_matches(nome, list(opcoes), 1, 0.8)
     return perto[0] if perto else None
 
 
@@ -364,6 +542,8 @@ def fechar(nome: str = ""):
 
     alvo = simples(nome)
     alvo = APELIDOS.get(alvo, alvo)
+    if alvo == "jarvis":
+        return "fala", "Para me fechar, clique com o botão direito na ilha e escolha Fechar assistente."
     if len(alvo) < 3:
         return "pergunta", "O que você quer fechar?", fechar
     fechadas = 0
@@ -403,15 +583,25 @@ def _tecla(*codigos: int, vezes: int = 1) -> None:
 
 def volume(acao: str = ""):
     a = simples(str(acao))
+    if "maxim" in a:
+        a = "100"
+    elif "metade" in a:
+        a = "50"
+    elif "minim" in a:
+        a = "4"
+    subir = re.search(r"\b(aument|sob[ea]|sub)", a) or re.search(r"\bmuito baixo", a) or (
+        re.search(r"\b(alto|mais)\b", a) and not re.search(r"\b(abaix|baix|dimin|reduz|menos)|\bmuito alto", a))
+    if (passo := re.search(r"\bem (\d+)", a)) and re.search(r"\b(aument|sub|sob[ea]|abaix|dimin|reduz)", a):  # "aumenta em 10" é a mais
+        _tecla(0xAF if subir else 0xAE, vezes=max(1, round(min(100, int(passo.group(1))) / 2)))
+        return "fala", "Aumentei o volume." if subir else "Abaixei o volume."
     if numero := re.search(r"\d+", a):
         n = min(100, int(numero.group()))
         _tecla(0xAE, vezes=50)
         _tecla(0xAF, vezes=round(n / 2))
         return "fala", f"Volume em {n}%."
-    if re.search(r"mudo|mut|silenc|tirar|desmut", a):
+    if re.search(r"\b(mudo|mut|silenc|tir|desmut)", a):
         _tecla(0xAD)
         return "fala", ""
-    subir = re.search(r"aument|sub|alt|mais", a)
     _tecla(0xAF if subir else 0xAE, vezes=8)
     return "fala", "Aumentei o volume." if subir else "Abaixei o volume."
 
@@ -459,6 +649,93 @@ def hoje_por_extenso() -> str:
     return f"{DIAS[h.weekday()]}, {h.day} de {MESES[h.month - 1]} de {h.year}"
 
 
+def hora_em(lugar: str = ""):
+    achado = achar_lugar(lugar)
+    if achado is None or not achado.get("timezone"):
+        return "fala", f"Não encontrei o lugar {lugar}, então não sei a hora de lá."
+    la = datetime.now(ZoneInfo(achado["timezone"]))
+    return "fala", f"Em {nome_do_lugar(achado)} são {la:%H:%M} de {DIAS[la.weekday()]}."
+
+
+def quando_e(nome: str = ""):
+    hoje = date.today()
+    quando = entender.data_de(nome, hoje)
+    falta = (quando - hoje).days
+    dito = f"{DIAS[quando.weekday()]}, {quando.day} de {MESES[quando.month - 1]} de {quando.year}"
+    if falta <= 2:
+        return "fala", f"{('Hoje', 'Amanhã', 'Depois de amanhã')[falta]} é {dito}."
+    return "fala", f"Vai ser {dito}. Faltam {falta} dias."
+
+
+def calcular(resultado: str = "0"):
+    valor = f"{float(resultado):,.4f}".rstrip("0").rstrip(".").replace(",", "x").replace(".", ",").replace("x", ".")
+    return "fala", f"Dá {valor}."
+
+
+BUSCAS = {"youtube": ("YouTube", "https://www.youtube.com/results?search_query="), "google": ("Google", "https://www.google.com/search?q=")}
+
+
+def buscar_em(site: str = "youtube", termo: str = ""):
+    nome, endereco = BUSCAS[site]
+    webbrowser.open(endereco + quote_plus(termo))
+    return "fala", f"Abri a busca por {termo} no {nome}."
+
+
+_ESTILOS = (r"rock|sertanejo|sertaneja|funk|samba|sambinha|pagode|pagodinho|mpb|jazz|blues|pop|rap|trap|hip hop|forro|piseiro|axe|reggae|gospel|louvor|eletronica|lofi|lo fi|classica|bossa nova|metal|kpop|k pop|indie|reggaeton"
+            r"|anos \d0|internacional|nacional|romantica|calma|animada|relaxante")
+_SOM = r"(?:musiquinhas?|musicas?|som|sonzinho|sonzao|playlist|cancao|trilha)"
+_TOQUE = r"(?:coloca|coloque|colocar|bota|bote|botar|poe|ponha|por|mete|liga|toca|toque|tocar|solta|manda|quero ouvir|ouvir|quero escutar|escutar|bora ouvir|vamos ouvir|quero)"
+_QUALQUER = r"(?:(?:uma |um |alguma |qualquer )?(?:coisa|musica|som|uma)(?: qualquer)?|algo|tanto faz|(?:voce |vc )?(?:escolhe|decide|que sabe)(?: (?:voce|vc|ai))?|sei la|me surpreende|surpreenda)"
+
+
+def _musica_pedida(t: str) -> tuple | None:
+    """Pedido de música: o que tocar, ou uma pergunta quando a pessoa não diz o quê."""
+    claro = re.match(r"(?:toca|toque|tocar|(?:\w+ )?aquela d[aeo]|(?:quero |bora |vamos )?(?:ouvir|escutar)|\w+ para tocar) ", t)
+    t = re.sub(r" (?:ai|para (?:mim|nos|gente|a gente|tocar|eu ouvir|ouvir|animar|relaxar))$", "", re.sub(r"^(\w+) (?:ai|para tocar) ", r"\1 ", t))
+    t = re.sub(r"^(\w+) (?:uma|aquela|outra) (?=d[ao]s? \w)", r"\1 musica ", t)  # "toca uma do Djavan"
+    if t in ("solta o som", "musica", "uma musica", "som") or re.fullmatch(rf"{_TOQUE} (?:(?:uma |um |alguma |umas |algum |qualquer )?(?:outra )?(?:{_SOM})(?: (?:qualquer|legal|boa|bom|bacana|ai))?|alguma coisa|qualquer coisa|algo)", t):
+        return _pedido(escolher_musica)
+    t = re.sub(r"\b(?:alguma coisa|algo) (?=\w)", "musica ", t)  # "alguma coisa animada"
+    m = re.fullmatch(rf"{_TOQUE} (?:a |o |uma? |umas? |uns )?(?:(?:{_SOM}|banda|cantora?) (?:d[ao]s? )?)?(.+)", t)
+    if not m:
+        return None
+    termo = m.group(1)
+    if claro and re.match(r"(?:violao|guitarra|piano|teclado|bateria|no assunto|(?:a )?campainha)\b", termo):
+        return None
+    if claro or re.search(rf"\b{_SOM} (?:d[aeo]s?|para|com) \w", t) or re.fullmatch(rf"(?:(?:{_ESTILOS})(?: |$))+", termo):  # "coloca o celular para carregar" não é música
+        tipo = re.search(rf"\b({_SOM}) (?=(?:de|para|com) \w|(?:{_ESTILOS})\b)", t)  # "playlist de estudo", "musica calma"
+        return _pedido(buscar_em, "youtube", (f"{tipo.group(1)} " if tipo else "") + re.sub(r" no youtube$", "", termo))
+    return None
+
+
+def escolher_musica():
+    def tocar(resposta: str):
+        t = entender.preparar(resposta)
+        if re.fullmatch(_QUALQUER, t):
+            return tentar(buscar_em, "youtube", "playlist de musicas mais tocadas")
+        if re.fullmatch(r"(?:a |o )?(?:que (?:estava|tava) (?:tocando|ouvindo)|(?:mesma|ultima)(?: musica)?|continua(?:r)?(?: a musica| de onde parou)?)", t):
+            return tentar(musica, "tocar")
+        if (outro := comando_direto(resposta)) is not None:  # mudou de assunto, ou disse "toca Djavan"
+            return outro
+        return tentar(buscar_em, "youtube", re.sub(r"^(?:(?:pode )?ser |quero |quero ouvir |acho que |uma? |algum[a]? )+", "", t))
+    return "pergunta", "O que você quer ouvir? Diga um artista, uma música ou um estilo.", tocar
+
+
+ultima_fala = ""  # preenchida pelo assistente, só na memória
+
+
+def repetir():
+    return "fala", ultima_fala or "Eu ainda não disse nada. Pode falar."
+
+
+def bate_papo(*assunto: str):
+    return "fala", conversa.resposta(*assunto)
+
+
+def nao_sei_fazer(pedido: str = ""):
+    return "fala", f"Isso eu ainda não sei fazer: {pedido}." if pedido else "Isso eu ainda não sei fazer."
+
+
 def data_e_hora():
     return "fala", f"São {datetime.now():%H:%M} de {hoje_por_extenso()}."
 
@@ -472,7 +749,7 @@ def _f(funcao, descricao: str, opcionais=(), **campos):
 
 _TODAS = [
     _f(previsao_do_tempo, "Clima, temperatura e chuva. Pode ser usada sem a cidade.", ("cidade", "dia"),
-       cidade="cidade, só se o usuário disse", dia="hoje ou amanha"),
+       cidade="cidade, só se o usuário disse", dia="hoje, amanha, um dia da semana, fim de semana ou semana"),
     _f(definir_cidade, "Guarda a cidade onde o usuário mora", cidade="cidade"),
     _f(pesquisar_internet, "Pesquisa fatos, notícias, preços, resultados e pessoas na internet", busca="termos de busca; para cargos, preços e resultados inclua a palavra atual"),
     _f(procurar_arquivos, "Lê e procura informações nos documentos do usuário", busca="palavras-chave"),
@@ -483,6 +760,9 @@ _TODAS = [
     _f(musica, "Controla a música ou o vídeo que está tocando", acao="tocar, pausar, proxima ou anterior"),
     _f(computador, "Controla o computador", acao="desligar, reiniciar, bloquear, capturar tela, minimizar janelas ou cancelar desligamento"),
     _f(data_e_hora, "Data e hora atuais"),
+    _f(cotacao, "Cotação de moedas em reais", moeda="moeda", quantidade="quantidade"),
+    _f(onde_estou, "Cidade onde o computador está"),
+    _f(perguntar_ao_claude, "Pergunta ao Claude", texto="pergunta"),
 ]
 FUNCOES = {f.__name__: f for f, _ in _TODAS}
 # O modelo só recebe estas; o resto é acionado apenas por comando claro (comando_direto).
@@ -490,61 +770,182 @@ DO_MODELO = {"previsao_do_tempo", "pesquisar_internet", "procurar_arquivos", "ab
 CATALOGO = [d for f, d in _TODAS if f.__name__ in DO_MODELO]
 
 
+def _pedido(funcao, *argumentos) -> tuple:
+    return funcao, *argumentos
+
+
+_anterior: tuple[float, tuple] | None = None  # para "e amanhã?" e "e o euro?"
+JUNTOS = {"abrir", "fechar", "volume", "musica", "computador"}  # só ações simples valem em sequência
+
+
 def comando_direto(texto: str) -> tuple | None:
     """Entende os comandos comuns por regras, sem o modelo. None = deixa para o modelo."""
+    global _anterior
+    pedidos = entender_pedidos(texto)
+    if not pedidos or pedidos[-1][0] not in (bate_papo, repetir):
+        conversa.mudou_de_assunto()
+    if not pedidos:
+        return None
+    if pedidos[-1][0] not in (bate_papo, repetir):  # "clima em Santos", "obrigado", "e amanhã?"
+        _anterior = time.monotonic(), pedidos[-1]
+    if len(pedidos) == 1:
+        return tentar(*pedidos[0])
+    falas = []
+    for pedido in pedidos:
+        saida = tentar(*pedido)
+        if saida[0] == "pergunta":
+            return "pergunta", " ".join([*falas, saida[1]]), saida[2]
+        falas.append(saida[1])
+    return "fala", " ".join(filter(None, falas))
+
+
+def entender_pedidos(texto: str) -> list[tuple]:
+    """Os pedidos da frase, sem executar nenhum."""
     if (achado := _comando_de_memoria(texto)) is not None:
-        return achado
-    t = simples(texto).replace(".", " ").strip()
-    t = re.sub(r"^((hey|ei|oi|rei) )?(jarvis )?(por favor )?((voce )?(pode|poderia|consegue) )?(me |ai )?", "", t)
-    t = re.sub(r"( (por favor|pra mim|para mim|ai|agora|jarvis))+$", "", t).strip()
+        return [achado]
+    if conversa.pede_repetir(texto):
+        return [_pedido(repetir)]
+    if papo := conversa.assunto(texto):
+        return [_pedido(bate_papo, *papo)]
+    t = entender.preparar(texto)
+    if len(partes := entender.separar(t)) > 1:
+        varios = [_entender(p, p) for p in partes]
+        if all(v is not None and v[0].__name__ in JUNTOS for v in varios):
+            return varios
+    abrir_e = re.match(r"(?:abre|abra|abrir|abri|entra no) (?:o )?(.+?) e (?:depois )?((pesquis\w+|procur\w+|busc\w+|toc\w+|coloc\w+|bot\w+|mand\w+|envi\w+|escrev\w+|post\w+|digit\w+|cri\w+) (?:por |sobre )?(.+))", t)
+    if abrir_e:
+        site, resto, verbo, termo = abrir_e.groups()
+        if site in BUSCAS and re.match(r"pesquis|procur|busc|toc|coloc|bot", verbo):
+            return [_pedido(buscar_em, site, termo)]
+        return [_pedido(abrir, site), _pedido(nao_sei_fazer, resto)]
+    um = _entender(texto, t)
+    return [um] if um is not None else []
+
+
+def _continuacao(t: str) -> tuple | None:
+    """"E amanhã?", "e em Santos?" ou "e o euro?" logo depois de um pedido parecido."""
+    if _anterior is None or time.monotonic() - _anterior[0] > 300 or not (m := re.match(r"e (.+)", t)):
+        return None
+    funcao, *args = _anterior[1]
+    resto = m.group(1)
+    if funcao is previsao_do_tempo:
+        dia, sobra = entender.dia_pedido(resto)
+        if dia and not entender.lugar(sobra):
+            return _pedido(previsao_do_tempo, args[0], dia)
+        if (onde := re.match(r"(?:em|no|na|la em) ", sobra)) and (lugar := entender.lugar(sobra)):
+            return _pedido(previsao_do_tempo, lugar, dia or args[1])
+    if funcao is cotacao and (moeda := cotacoes.so_moeda(resto)):
+        return _pedido(cotacao, moeda, "1.0")
+    return None
+
+
+def _entender(texto: str, t: str) -> tuple | None:
+    """`t` é a frase já preparada; `texto`, a original, para o que precisa de acentos."""
     pc = r"(o |meu |o meu )?(computador|pc|notebook|windows)"
+    if (seguinte := _continuacao(t)) is not None:
+        return seguinte
 
-    if re.match(r"(que horas|qual a hora|qual e a hora|que dia e hoje|qual a data|qual e a data|que dia da semana)", t):
-        return tentar(data_e_hora)
-    if re.search(r"\b(clima|previsao|vai chover|ta chovendo|esta chovendo|como (esta|ta|vai estar) o tempo|temperatura (de hoje|hoje|em|la fora|agora|amanha)|qual a temperatura$|qual e a temperatura$)", t):
-        dia = "amanha" if "amanha" in t else "hoje"
-        local = re.search(r"\b(?:em|no|na|de) (?!hoje|amanha|agora|dia)([a-z ]+?)(?: (?:hoje|amanha|agora))*$", t)
-        return tentar(previsao_do_tempo, local.group(1) if local else "", dia)
-    if m := re.match(r"(?:minha cidade e|eu moro em|moro em)(?: a)? ([a-z ]+)$", t):
-        return tentar(definir_cidade, m.group(1).title())
+    if (resultado := entender.conta(texto)) is not None:
+        return _pedido(calcular, str(resultado))
+    if (data := entender.data_pedida(t)) is not None:
+        return _pedido(quando_e, data)
+    if (lugar := entender.hora(t)) is not None:
+        return _pedido(hora_em, lugar) if lugar else _pedido(data_e_hora)
+    if (tempo := entender.clima(t)) is not None:
+        return _pedido(previsao_do_tempo, *tempo)
+    if re.match(r"(minha cidade e|(eu )?moro em) (?!um |uma |casa|apartamento|predio|cima|baixo)", t) and not texto.strip().endswith("?"):
+        if m := re.search(r"(?:minha cidade [eé]|moro em)(?: a)? ([^\d.,!?;]{2,40})", texto, re.I):
+            return _pedido(definir_cidade, m.group(1).strip())
 
-    if re.search(r"cancel\w* (o )?(desligamento|reinicio)", t):
-        return tentar(computador, "cancelar")
-    if re.fullmatch(rf"(desliga|desligar|desligue|reinicia|reiniciar|reinicie) {pc}", t):
-        return tentar(computador, t)
-    if re.fullmatch(rf"(bloqueia|bloquear|bloqueie) ({pc}|(a )?tela)", t):
-        return tentar(computador, "bloquear")
-    if re.match(r"(tira|tirar|tire|faz|faca|captura|capturar|print)\b.*\b(print|tela|captura)", t):
-        return tentar(computador, "capturar tela")
+    if reais := cotacoes.pedido_em_moeda(texto):
+        return _pedido(converter_reais, reais[0], str(reais[1]))
+    if pedido := cotacoes.pedido(texto):
+        return _pedido(cotacao, pedido[0], str(pedido[1]))
+    if re.fullmatch(r"(onde (e que )?(eu )?(estou|to)|em que cidade (eu )?(estou|to)|qual (e )?(a )?minha localizacao)( agora)?", t):
+        return _pedido(onde_estou)
+    if m := re.match(r"\W*(?:(?:hey |ei |oi )?jarvis\W+)?(?:pergunt[ae]r?|ped[ei]|pe[cç]a|us[ae]) (?:para |pra |ao |o |a )?(?:o )?claude\b\W*(?:para |pra |que |se |sobre )?(.*)",
+                     texto.strip(), re.I | re.S):
+        return _pedido(perguntar_ao_claude, m.group(1).strip())
+
+    if re.search(r"^(cancel\w*|abort\w*) (o )?(desligamento|reinicio)|^cancel\w* (de )?(desligar|reiniciar)", t):
+        return _pedido(computador, "cancelar")
+    if re.fullmatch(r"(desliga|desligue|fecha|feche|encerra) (o |a )?jarvis", t):
+        return _pedido(fechar, "jarvis")
+    if re.fullmatch(rf"(desliga|desligar|desligue|reinicia|reiniciar|reinicie)( {pc})?( agora)?", t):  # sempre confirma antes
+        return _pedido(computador, t)
+    if re.fullmatch(rf"(bloqueia|bloquear|bloqueie) ({pc}|(a )?tela)( agora)?", t):
+        return _pedido(computador, "bloquear")
+    if re.match(r"(tira|tirar|tire|faz|faca|captura|capturar|print)\b.*\b(print|tela|captura)\b", t) or t == "print":
+        return _pedido(computador, "capturar tela")
     if re.match(r"(minimiza|minimizar|minimize)\b|mostr\w+ a area de trabalho", t):
-        return tentar(computador, "minimizar")
+        return _pedido(computador, "minimizar")
 
-    if (re.search(r"\bvolume\b", t) and not re.match(r"(qual|quanto|quantos|como|calcul|o que)", t)) or re.fullmatch(r"(aumenta|aumente|abaixa|abaixe|diminui|diminua|tira|tire|muta|desmuta|silencia)( o som)?", t):
-        if re.search(r"\d|aument|abaix|baix|dimin|sob|sub|mut|mudo|tir|silenc|mais|menos|alto", t):
-            return tentar(volume, t)
-    faixa = r"(a |essa |esta |de )?(musica|video|faixa|som)"
-    if re.fullmatch(rf"(pausa|pausar|pause|para|pare|continua|continue|retoma|toca|da play|play|despausa)( {faixa})?", t):
-        return tentar(musica, "pausar")
-    if re.fullmatch(rf"(pula|pular|pule|proxima|avanca|passa)( {faixa})?", t):
-        return tentar(musica, "proxima")
-    if re.fullmatch(rf"((volta|voltar|volte)( {faixa})|musica anterior|anterior)", t):
-        return tentar(musica, "anterior")
+    if (som := _pedido_de_som(t)) is not None:
+        return _pedido(volume, som)
+    faixa = r"(a |essa |esta |de |o |esse |este )?(musica|video|faixa|som)"
+    if re.fullmatch(rf"(pausa|pausar|pause|para|pare|para de tocar|continua|continue|retoma|toca|da play|play|despausa)( {faixa})?( agora)?|(toca|tocar|coloca|bota|poe) (a )?musica|(tira|tire|desliga) (a |essa )?musica", t):
+        return _pedido(musica, "pausar")
+    if re.fullmatch(rf"(pula|pular|pule|proxima|avanca|passa)( {faixa})?|(troca|troque|muda) (de |a |essa )?(musica|faixa)|((coloca|bota|poe|toca|passa|vai|pula|quero) )?(para )?([ao] )?proxim[ao]( musica| faixa| video)?", t):
+        return _pedido(musica, "proxima")
+    if re.fullmatch(rf"((volta|voltar|volte)( {faixa})|((coloca|bota|poe|toca|volta|vai) )?(para )?(a )?(musica |faixa )?anterior)", t):
+        return _pedido(musica, "anterior")
 
+    if (som := _musica_pedida(t)) is not None:
+        return som
+    if m := re.match(r"(?:pesquisa|pesquise|pesquisar|busca|busque|procura|procure) (.+) no (youtube)$", t):
+        return _pedido(buscar_em, m.group(2), m.group(1))
     if m := re.match(r"(?:abre|abra|abrir|abri|inicia|inicie|iniciar|executa|roda) (.+)", t):
         alvo = m.group(1)
-        if len(alvo.split()) <= 7:
+        if len(alvo.split()) <= 7 and not entender.DO_MUNDO.match(alvo):
             if a := re.match(r"(?:o |meu |o meu )?(?:arquivo|documento) (.+)", alvo):
-                return tentar(abrir_arquivo, a.group(1))
-            return tentar(abrir, alvo)
-    if m := re.match(r"(?:fecha|feche|fechar|encerra|encerre) (?:o |a |meu |minha )?(?:aplicativo |app |programa |jogo )?(.+)", t):
-        if len(m.group(1).split()) <= 5:
-            return tentar(fechar, m.group(1))
+                return _pedido(abrir_arquivo, a.group(1))
+            return _pedido(abrir, re.sub(r"^(?:[oa] )?janela d[oa] ", "", alvo))
+    if m := re.match(r"(?:fecha|feche|fechar|encerra|encerre) (?:(?:a )?janela d[oa] )?(?:o |a |meu |minha )?(?:aplicativo |app |programa |jogo )?(.+)", t):
+        if len(m.group(1).split()) <= 5 and not entender.DO_MUNDO.match(m.group(1)):
+            return _pedido(fechar, m.group(1))
 
     if m := re.match(r"(?:pesquisa|pesquise|pesquisar|busca|busque|procura|procure)(?: na internet| no google)(?: sobre| por)? (.+)|(?:pesquisa|pesquise|pesquisar)(?: sobre| por)? (?!.*\b(?:arquivo|documento))(.+)", t):
-        return tentar(pesquisar_internet, m.group(1) or m.group(2))
+        return _pedido(pesquisar_internet, m.group(1) or m.group(2))
     if re.search(r"\b(meus|minhas|meu|nos) (arquivos?|documentos?|pastas?|anotacoes)\b", t):
-        return tentar(procurar_arquivos, t)
-    return _pergunta_pessoal(t)
+        return _pedido(procurar_arquivos, t)
+    if m := re.match(r"(?:procura|procure|acha|ache|encontra|encontre|cade|onde (?:esta|ficou)) (?:o |a |meu |minha |o meu |a minha )?((?:arquivo|documento|curriculo|contrato|planilha|pdf|boleto|comprovante)\b.*)", t):
+        return _pedido(procurar_arquivos, m.group(1))
+    if (pessoal := _pergunta_pessoal(t)) is not None:
+        return pessoal
+    if entender.NAO_FAZ.fullmatch(t) and not texto.strip().endswith("?"):  # o modelo diria que fez
+        return _pedido(nao_sei_fazer)
+    if pede_fato(t) and preferencias.ler()["internet"]:
+        return _pedido(pesquisar_internet, texto.strip())
+    return None
+
+
+def _pedido_de_som(t: str) -> str | None:
+    if re.match(r"(nao|qual|quanto|quantos|como|calcul\w*|o que|por que|onde|quem|quando)\b", t):
+        return None
+    if re.fullmatch(r"((coloca|bota|deixa|poe|fica|ativa) )?(no |o )?mudo|(muta|desmuta|silencia|mudo|sem som|(tira|tire|corta|desliga|liga) o som)( ai)?", t):
+        return "mudo"
+    if re.fullmatch(r"(aumenta|aumente|abaixa|abaixe|diminui|diminua)( mais)?( um pouco| um pouquinho| bastante)?( mais)?", t):
+        return t
+    if re.fullmatch(r"(fala|fale|toca)( um pouco| bem)? mais (alto|baixo)|(aumenta|aumente|abaixa|abaixe|diminui|diminua)( um pouco)? ((a |essa |sua |a sua )?(voz|musica)|o video)( um pouco)?", t):
+        return t
+    if not re.search(r"\b(volume|som|audio)\b", t):
+        return None
+    if re.search(r"\bvolume\b", t) and re.search(r"\d|maxim|minim|metade", t):
+        return t
+    return t if re.search(r"\b(aument|abaix|baix|dimin|reduz|sob|sub|mut|mudo|silenc|mais|menos|muito alto)", t) else None
+
+
+def pede_fato(t: str) -> bool:
+    """Pergunta de fato: vai direto à pesquisa, em vez de contar com a memória de um modelo pequeno."""
+    if re.search(r"\b(eu|meu|minha|meus|minhas|voce|seu|sua|faltam|falta)\b", t):
+        return False
+    return bool(re.match(
+        r"(quem (e|foi|sao|foram|ganhou|venceu|descobriu|inventou|criou|escreveu|pintou|matou|canta|dirigiu)\b"
+        r"|quando (foi|e|sera|nasceu|morreu|comeca|comecou|termina|estreia|lanca|joga)\b"
+        r"|em que ano\b|quant[ao]s (habitantes|estados|paises|pessoas|anos|gols|titulos)\b|quanto custa\b|onde (fica|nasceu)\b"
+        r"|que horas\b|(o )?resultado d[oa]s? |quando o \w+ joga\b|qual (e )?o nome d[oae]s?\b|quanto (esta|foi|ficou) o (jogo|placar)\b"
+        r"|qual (e |foi )?[ao] (maior|menor|mais|previsao|data d[aeo]|capital|populacao|preco|valor|altura|presidente|prefeit\w+|governador\w*|resultado|placar|salario|temperatura d[oae])\b"
+        r"|(quais (sao )?)?(as )?(ultimas )?noticias\b)", t))
 
 
 def _pergunta_pessoal(t: str) -> tuple | None:
@@ -552,10 +953,10 @@ def _pergunta_pessoal(t: str) -> tuple | None:
     if not preferencias.ler()["memoria"]:
         return None
     if re.fullmatch(r"(qual e?h? ?o? ?meu nome|(como|qual) (e que )?eu me chamo|quem (sou eu|eu sou)|voce sabe (o )?meu nome)", t):
-        return tentar(consultar_memoria, "mim")
+        return _pedido(consultar_memoria, "mim")
     if re.match(r"(qual|quais|quem|onde|quando|em que|de que|do que|o que|que)\b", t) and re.search(r"\b(eu|meu|minha|meus|minhas)\b", t):
         if memoria.responde(t):
-            return tentar(consultar_memoria, t)
+            return _pedido(consultar_memoria, t)
     return None
 
 
@@ -566,6 +967,10 @@ TAREFAS = {
     "abrir": ("abrir", "Abrindo…", "computador"), "fechar": ("abrir", "Fechando…", "computador"),
     "volume": ("volume", "Ajustando o volume…", "computador"), "musica": ("musica", "Controlando a música…", "computador"),
     "computador": ("computador", "Falando com o computador…", "computador"),
+    "cotacao": ("internet", "Consultando a cotação…", "internet"), "converter_reais": ("internet", "Consultando a cotação…", "internet"),
+    "buscar_em": ("internet", "Abrindo a busca…", "computador"),
+    "hora_em": ("hora", "Vendo a hora…", "internet"), "onde_estou": ("internet", "Vendo onde estamos…", "localizacao"),
+    "perguntar_ao_claude": ("pensando", "Perguntando ao Claude…", "internet"), "abrir_cerebro": ("memoria", "Abrindo o cérebro…", "memoria"),
     "data_e_hora": ("hora", "Vendo a hora…", ""), "definir_cidade": ("clima", "Guardando sua cidade…", ""),
     "lembrar": ("memoria", "Guardando na memória…", "memoria"), "anotar_ideia": ("memoria", "Anotando a ideia…", "memoria"),
     "anotar_diario": ("memoria", "Escrevendo no diário…", "memoria"), "anotar_tarefa": ("memoria", "Anotando a tarefa…", "memoria"),
@@ -574,10 +979,13 @@ TAREFAS = {
     "abrir_memoria": ("memoria", "Abrindo a memória…", "memoria"),
 }
 ao_usar = None  # a interface é avisada por aqui: ao_usar(desenho, texto)
+usada = ""  # última ferramenta chamada, para dar assunto à conversa guardada
 
 
 def tentar(funcao, *args, **kwargs) -> tuple:
-    desenho, aviso, permissao = TAREFAS.get(getattr(funcao, "__name__", ""), ("", "", ""))
+    global usada
+    usada = getattr(funcao, "__name__", "")
+    desenho, aviso, permissao = TAREFAS.get(usada, ("", "", ""))
     if permissao and not preferencias.ler()[permissao]:
         return "fala", "Isso está desligado nas permissões. Você pode ligar nas configurações."
     if desenho and ao_usar:
@@ -586,9 +994,22 @@ def tentar(funcao, *args, **kwargs) -> tuple:
         return funcao(*args, **kwargs)
     except httpx.HTTPError:
         return "fala", "Não consegui acessar a internet agora."
-    except Exception as erro:
+    except BaseException as erro:  # bibliotecas em Rust falham fora de Exception e derrubariam o Jarvis
+        if isinstance(erro, (KeyboardInterrupt, SystemExit)):
+            raise
         print("Falha em", getattr(funcao, "__name__", "ferramenta"), type(erro).__name__)  # sem o conteúdo, por privacidade
         return "fala", "Não consegui fazer isso agora."
+
+
+def _pediu(nome: str, argumentos, frase: str) -> bool:
+    """O modelo só age no computador se a última frase falar disso: ele já aumentou o volume para clarear a tela."""
+    if nome == "volume":
+        return bool(re.search(r"\b(volume|som|audio|voz|musica|barulh\w*|alto|baixo|mudo|ouvi\w*|escut\w*)\b", frase))
+    if nome == "abrir":
+        if isinstance(argumentos, str):
+            return any(p in simples(argumentos) for p in frase.split() if len(p) > 2)
+        return any(p in frase for p in simples(str(argumentos.get("nome", ""))).split() if len(p) > 2)
+    return True
 
 
 def usar(nome: str, argumentos, falas: str = "") -> tuple:
@@ -601,8 +1022,13 @@ def usar(nome: str, argumentos, falas: str = "") -> tuple:
             argumentos = json.loads(argumentos or "{}")
         except ValueError:
             argumentos = {}
+    ultima = simples(falas.strip().splitlines()[-1]) if falas.strip() else ""
+    if falas and not _pediu(nome, argumentos or {}, ultima):
+        return tentar(nao_sei_fazer)
     aceitos = funcao.__code__.co_varnames[: funcao.__code__.co_argcount]
     argumentos = {k: str(v) for k, v in (argumentos or {}).items() if k in aceitos}
+    if nome == "previsao_do_tempo" and falas and (cidade := simples(argumentos.get("cidade", ""))) and not any(p in simples(falas) for p in cidade.split() if len(p) > 3):
+        argumentos["cidade"] = ""  # cidade que ninguém disse
     if TAREFAS.get(nome, ("", "", ""))[2] == "internet" and preferencias.ler()["memoria"]:
         # O modelo leu a memória: o que ela tem de pessoal não pode sair em uma busca.
         ultima = falas.strip().splitlines()[-1] if falas.strip() else ""

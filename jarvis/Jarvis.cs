@@ -8,7 +8,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Jarvis")]
 [assembly: AssemblyProduct("Jarvis")]
 [assembly: AssemblyDescription("Jarvis, assistente de voz")]
-[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
 
 static class Programa
 {
@@ -17,7 +17,7 @@ static class Programa
     {
         string pasta = AppDomain.CurrentDomain.BaseDirectory;
         string python = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                                     @"OpenJarvis\src\.venv\Scripts\pythonw.exe");
+                                     @"AssistenteVoz\ambiente\Scripts\pythonw.exe");
         string ilha = Path.Combine(pasta, @"jarvis\ilha.pyw");
         string erro = !File.Exists(ilha) ? "Deixe o Jarvis.exe na pasta do projeto e use um atalho para abri-lo de outro lugar."
                     : !File.Exists(python) ? "O Jarvis ainda não foi instalado. Abra o Instalar.cmd primeiro." : null;

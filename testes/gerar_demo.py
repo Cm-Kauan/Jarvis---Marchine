@@ -6,7 +6,7 @@ import sys
 
 from apoio import RAIZ, prefs
 
-prefs["cor"] = "azul"
+prefs["cor"], prefs["apresentado"] = "azul", True
 carregador = importlib.machinery.SourceFileLoader("ilha", str(RAIZ / "jarvis" / "ilha.pyw"))
 m = importlib.util.module_from_spec(importlib.util.spec_from_loader("ilha", carregador))
 carregador.exec_module(m)
@@ -26,17 +26,19 @@ for estado, texto, tarefa, dura in CENAS:
     ilha.mudar(estado, texto, tarefa)
     for i in range(int(dura * 1000 / passo)):
         QTest.qWait(passo)
+        ilha.sobre = False  # o mouse de quem grava não entra na cena
         ilha.som(0.35 + 0.3 * math.sin(i * 1.1) if estado in ("ouvindo", "falando") else 0)
-        img = QImage(ilha.width(), 100, QImage.Format_RGB888)
+        img = QImage(ilha.width(), 380, QImage.Format_RGB888)
         img.fill(QColor("#4A6B8A"))
         ilha.render(img)
-        quadros.append(Image.frombuffer("RGB", (img.width(), 100), bytes(img.constBits()), "raw", "RGB", img.bytesPerLine(), 1).crop((70, 0, 670, 100)))
-base = Image.new("RGB", (600, 400))
-for i, n in enumerate((8, 30, 60, len(quadros) - 25)):
-    base.paste(quadros[n], (0, i * 100))
-for i, cor in enumerate(("#30D158", "#FFD60A", "#F2F2F7", "#0A84FF")):  # cores pequenas que a paleta perderia
+        quadros.append(Image.frombuffer("RGB", (img.width(), 380), bytes(img.constBits()), "raw", "RGB", img.bytesPerLine(), 1).crop((110, 0, 790, 380)).resize((544, 304), Image.Resampling.LANCZOS))
+AMOSTRA = [len(quadros) * i // 12 for i in range(12)]  # as ondas têm muitos tons: um quadro de cada trecho
+base = Image.new("RGB", (544, 304 * 12))
+for i, n in enumerate(AMOSTRA):
+    base.paste(quadros[n], (0, i * 304))
+for i, cor in enumerate(("#30D158", "#FFD60A", "#F2F2F7", "#0A84FF", "#7B3DFF", "#5A2FC0", "#3A2080", "#A98BFF")):  # cores pequenas que a paleta perderia
     base.paste(cor, (i * 20, 0, i * 20 + 20, 60))
-paleta = base.quantize(96)
+paleta = base.quantize(160)
 quadros = [q.quantize(palette=paleta, dither=Image.Dither.NONE) for q in quadros]
 quadros[0].save(RAIZ / "docs" / "demo.gif", save_all=True, append_images=quadros[1:], duration=passo, loop=0, optimize=True)
 print(len(quadros), "quadros")

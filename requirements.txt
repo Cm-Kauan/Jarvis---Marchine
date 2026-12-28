@@ -1,5 +1,4 @@
 # O que o Jarvis usa direto. As versões exatas de tudo ficam em requirements.lock.
-anthropic
 ctranslate2==4.7.1
 ddgs==9.16.1
 espeakng-loader

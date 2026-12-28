@@ -16,6 +16,7 @@ PADRAO = {
     "cidade": "", "cor": "azul",
     "internet": True, "arquivos": True, "computador": True,
     "localizacao": False, "claude": False, "conversas": False,  # só com a escolha da pessoa
+    "claude_modelo": "rapido", "claude_pessoal": False, "claude_chat": {},  # claude_pessoal: pode ler memória e arquivos
     "desempenho": "equilibrado", "liberar_em_jogos": True,
     "tema": "preto", "cor_livre": "", "tamanho": 100, "lado": "centro", "borda": "topo", "opacidade": 100,
     "ilha_minima": False, "animacoes": True, "sons": True,

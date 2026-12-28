@@ -562,9 +562,11 @@ def main() -> int:
     if a is not None:
         a.sair.set()
         a.join(3)
+        import claude
         import motor
 
-        if not a.descansando:
+        claude.chat.fechar()
+        if a.usou_local:
             motor.carregar(0)
     return codigo
 

@@ -16,7 +16,7 @@ Fale "Hey Jarvis", bata duas palmas ou digite. Sem conta, sem mensalidade e com 
 
 </div>
 
-O modelo de linguagem, o reconhecimento de voz e a fala rodam na sua máquina. A internet só entra para o que precisa dela, como clima, cotações e pesquisas. Se quiser, o Claude ajuda nas pesquisas.
+O modelo de linguagem, o reconhecimento de voz e a fala rodam na sua máquina. A internet só entra para o que precisa dela, como clima, cotações e pesquisas. Se você já usa o Claude Code, o Jarvis pode conversar por ele, com a sua assinatura e sem chave de API.
 
 ## O que ele faz
 
@@ -241,24 +241,25 @@ Perguntas de fato vão direto para a pesquisa. Antes de falar, o Jarvis confere 
 
 ## Claude (opcional)
 
-Em Configurações > Claude, ligue "Usar o Claude nas pesquisas". É preciso uma conta de API, que é **paga por uso e separada da assinatura do Claude**. Você pode colar uma chave criada em [platform.claude.com](https://platform.claude.com) ou, no terminal:
+O Jarvis pode usar o [Claude Code](https://claude.com/claude-code) instalado no computador, com a **sua assinatura**. Não há chave de API nem cobrança à parte, mas o uso conta no limite do seu plano.
 
-```powershell
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-```
+1. Instale o Claude Code e entre na sua conta: abra um terminal e digite `claude`.
+2. Em Configurações > Claude, ligue "Conversar pelo Claude" e clique em "Testar conexão".
 
-- Vai para a Anthropic só a pergunta atual, com a data e a hora. A cidade vai junto apenas se a localização estiver ligada e a pergunta falar em "perto" ou "aqui".
-- O modelo é o `claude-opus-5-6`, que exige retenção dos dados por 30 dias. Se ele recusar um pedido, a própria API pode passá-lo a outro modelo Claude.
-- Sem Claude, ou se ele falhar, a pesquisa comum continua funcionando.
+- **Fica mais leve:** com o Claude ligado, o modelo local só é carregado se o Claude falhar. Medido aqui: respostas em cerca de 1 segundo, 7 a 11 quando ele pesquisa na internet, com 123 MB de RAM só enquanto o Jarvis está em uso.
+- **Um chat só dele:** a conversa fica no chat "Jarvis", no histórico do Claude Code da pasta do projeto. A cada 40 perguntas ele começa outro, para não ficar lento.
+- **Sem poderes a mais:** nesse chat o Claude só pesquisa na internet. Ele pode pedir ao Jarvis para abrir um programa, mudar o volume, ver o clima ou procurar nos documentos, e o Jarvis confere o pedido antes.
+- **O que é enviado:** o que você fala ou digita e que o Jarvis não resolve sozinho, com a data e a hora. A cidade vai junto apenas em pesquisas, se a localização estiver ligada e a pergunta falar em "perto" ou "aqui". A memória e o conteúdo dos arquivos só vão se você ligar "Deixar o Claude ler memória e arquivos".
+- Sem Claude, ou se ele falhar, o modelo local e a pesquisa comum continuam funcionando.
 
 ## Privacidade e segurança
 
 - O áudio é analisado na memória do computador e nunca é gravado. Fica guardado o que você pede para lembrar e, só se você ligar essa opção, o texto das conversas.
 - Memória e conversas são texto comum, sem criptografia. Pedir para esquecer uma lembrança não apaga conversas que falem dela. O Jarvis recusa o que parece senha ou número de cartão, mas esse filtro não pega tudo.
 - As lembranças ajudam o modelo local a responder. Se ele tentar pôr em uma busca algo da memória que você não disse na conversa, a busca usa só a sua frase.
-- Só o termo pesquisado vai para um buscador (Brave, Bing, Google ou Yahoo) e só a cidade vai para o Open-Meteo. Das cotações, sai apenas o nome da moeda. O conteúdo dos arquivos não sai do computador.
+- Só o termo pesquisado vai para um buscador (Brave, Bing, Google ou Yahoo) e só a cidade vai para o Open-Meteo. Das cotações, sai apenas o nome da moeda. O conteúdo dos arquivos não sai do computador, a não ser que você deixe o Claude lê-los.
 - A **localização** vem desligada. Ligada, a posição do Windows é arredondada para cerca de 1 km e enviada ao Open-Meteo e ao Nominatim (OpenStreetMap), para achar o clima e o nome da cidade. Ela não é gravada, mas o nome da cidade pode aparecer em uma conversa guardada.
-- A chave do Claude fica no Gerenciador de Credenciais do Windows, nunca em arquivo.
+- Com o Claude ligado, as perguntas enviadas a ele ficam no histórico do Claude Code, em `.claude\projects` na sua pasta de usuário, mesmo com "Guardar as conversas" desligado.
 - Ele não apaga os seus arquivos nem executa comandos livres. Desligar e reiniciar pedem confirmação por voz.
 - Bibliotecas, vozes e modelos do "Hey Jarvis" são baixados com conferência de integridade.
 - Texto vindo da internet ou de arquivos é resumido sem acesso às ferramentas, então não consegue acionar o computador.
@@ -306,7 +307,7 @@ docs/                         imagens
 | `cotacoes.py` / `localizacao.py` / `claude.py` | Moedas / posição do Windows / Claude |
 | `fontes.py` | Confere os números e escolhe a fonte |
 | `desempenho.py` | Uso do processador e da placa de vídeo |
-| `cofre_chaves.py` / `temas.py` | Chave no Windows / cores e temas |
+| `temas.py` | Cores e temas |
 | `atalhos.py` / `Jarvis.cs` | Atalhos do Windows / fonte do `Jarvis.exe` |
 | `chamada.py` / `palmas.py` | Detectores de "Hey Jarvis" e das palmas |
 | `preferencias.py` / `textos.py` | Preferências e pastas / comparação de textos |
@@ -339,7 +340,6 @@ Os testes usam preferências e memória temporárias, e as ações no computador
 - "Hey Jarvis" precisa do H soprado, quase "rei Jarvis".
 - Headsets com redução de ruído podem abafar as palmas. Use "Calibrar palmas".
 - Na RX 580, o modelo às vezes devolveu texto sem sentido ou erro 500, e uma vez ficou cerca de 2 minutos parado antes de responder. Há uma proteção em `assistente.py`, mas a causa não foi confirmada.
-- O Claude foi testado só contra um servidor simulado, ainda sem uma conta de verdade.
 - A localização de um computador sem GPS é aproximada; o Jarvis diz a margem de erro.
 
 ## Código aberto

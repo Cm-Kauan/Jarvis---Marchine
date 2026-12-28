@@ -1,14 +1,14 @@
-"""Cotações, checagem de números, conversas, cérebro, chave e Claude. Não usa internet nem conta."""
+"""Cotações, checagem de números, conversas, cérebro e Claude. Não usa internet nem conta."""
 import json
-import threading
+import os
+import sys
 import time
 from datetime import datetime
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 from apoio import TEMP, confere, fim, prefs
 
 import claude
-import cofre_chaves
 import conversas
 import cotacoes
 import ferramentas as f
@@ -108,70 +108,81 @@ confere("limita os nós", len(g.nos) < 340 and g.fora > 0)
 confere("para sozinho", passos < 600)
 print(f"     {len(g.nos)} nós: montar {montou * 1000:.0f} ms, {passos} passos de {cada * 1000:.1f} ms")
 
-# ---------- chave ----------
-cofre_chaves.NOME = "Jarvis/Teste"
-cofre_chaves.guardar("chave-de-teste-ção")
-confere("chave vai e volta", cofre_chaves.ler(), "chave-de-teste-ção")
-cofre_chaves.apagar()
-confere("chave apagada", cofre_chaves.ler(), "")
-
-# ---------- Claude, contra um servidor falso ----------
-pedidos, roteiro = [], []
+# ---------- Claude, contra um Claude Code falso ----------
+roteiro = TEMP / "roteiro.json"
+os.environ["JARVIS_ROTEIRO"], os.environ["ANTHROPIC_API_KEY"] = str(roteiro), "nao-pode-passar"
+claude.comando = lambda: [sys.executable, str(Path(__file__).with_name("claude_falso.py"))]
 
 
-class Falso(BaseHTTPRequestHandler):
-    def log_message(self, *a): pass
-
-    def do_POST(self):
-        pedidos.append((json.loads(self.rfile.read(int(self.headers["content-length"]))), dict(self.headers)))
-        codigo, corpo = roteiro.pop(0)
-        self.send_response(codigo)
-        self.send_header("content-type", "text/event-stream" if codigo == 200 else "application/json")
-        self.end_headers()
-        if codigo != 200:
-            self.wfile.write(json.dumps({"type": "error", "error": {"type": corpo, "message": corpo}}).encode())
-            return
-        blocos, motivo = corpo
-        eventos = [{"type": "message_start", "message": {"id": "m", "type": "message", "role": "assistant", "model": claude.MODELO, "content": [],
-                                                         "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}}]
-        for i, b in enumerate(blocos):
-            eventos += [{"type": "content_block_start", "index": i, "content_block": b}, {"type": "content_block_stop", "index": i}]
-        eventos += [{"type": "message_delta", "delta": {"stop_reason": motivo, "stop_sequence": None}, "usage": {"output_tokens": 5}}, {"type": "message_stop"}]
-        for e in eventos:
-            self.wfile.write(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n".encode())
+def ensaiar(*passos):
+    claude.chat.fechar()
+    claude._indisponivel_ate = 0.0
+    roteiro.with_suffix(".registro").unlink(missing_ok=True)
+    roteiro.write_text(json.dumps(passos), encoding="utf-8")
 
 
-import anthropic  # noqa: E402
+def visto(campo):
+    return [o[campo] for o in map(json.loads, roteiro.with_suffix(".registro").read_text(encoding="utf-8").splitlines()) if campo in o]
 
-servidor = HTTPServer(("127.0.0.1", 0), Falso)
-threading.Thread(target=servidor.serve_forever, daemon=True).start()
-cliente = anthropic.Anthropic(api_key="teste", base_url=f"http://127.0.0.1:{servidor.server_port}", max_retries=0)
-busca = [{"type": "server_tool_use", "id": "s1", "name": "web_search", "input": {"query": "x"}},
-         {"type": "web_search_tool_result", "tool_use_id": "s1", "content": [
-             {"type": "web_search_result", "url": "https://www.exemplo.com.br/a", "title": "A", "encrypted_content": "x", "page_age": None}]}]
-certo = {"type": "text", "text": "São 26 estados.", "citations": [{"type": "web_search_result_location", "url": "https://www.exemplo.com.br/a",
-                                                                   "title": "A", "encrypted_index": "x", "cited_text": "26 estados"}]}
-roteiro += [(200, ([{"type": "text", "text": "Vou pesquisar.", "citations": None}, *busca], "pause_turn")), (200, ([certo], "end_turn"))]
-r = claude.perguntar("Quantos estados tem o Brasil?", cliente=cliente)
-confere("resposta sem o anúncio da busca", (r.texto, r.fontes), ("São 26 estados.", ["exemplo.com.br"]))
-corpo, cabecalhos = pedidos[0]
-confere("pedido", (corpo["model"], corpo["tools"][0]["type"], corpo["fallbacks"], corpo["output_config"]["effort"]),
-        ("claude-opus-5-6", "web_search_20260318", "default", "low"))
-confere("retoma a pausa", pedidos[1][0]["messages"][-1]["role"], "assistant")
-confere("memória não é enviada", any(x in json.dumps([p for p, _ in pedidos], ensure_ascii=False) for x in ("Ana", "Recife", "violão")), False)
-for codigo, corpo_, trecho in ((401, "authentication_error", "não aceitou"), (429, "rate_limit_error", "limite"), (500, "api_error", "problema"),
-                               (200, ([], "refusal"), "preferiu não"), (200, ([], "end_turn"), "não trouxe")):
-    roteiro.append((codigo, corpo_))
-    try:
-        claude.perguntar("oi", cliente=cliente)
-        confere(f"erro {codigo}", "sem erro", trecho)
-    except claude.ErroClaude as erro:
-        confere(f"erro {codigo} {trecho}", trecho in str(erro))
+
+prefs["claude"] = False
 confere("desligado, não chama", "desligado" in f.comando_direto("Pergunta ao Claude como fazer pão")[1])
 prefs["claude"] = True
-perguntar, claude.perguntar = claude.perguntar, lambda *a: (_ for _ in ()).throw(claude.ErroClaude("caiu"))
+ditas = []
+ensaiar({"texto": "São 26 estados e o Distrito Federal. Fonte: [IBGE](https://www.ibge.gov.br/x).", "pesquisa": True}, {"texto": "De nada!"})
+r = claude.chat.perguntar("Quantos estados tem o Brasil?", ditas.append)
+confere("resposta sem links", r, "São 26 estados e o Distrito Federal. Fonte: IBGE.")
+confere("falada por frases", ditas, ["São 26 estados e o Distrito Federal.", "Fonte: IBGE."])
+confere("mesmo processo na segunda", (claude.chat.perguntar("obrigado"), len(visto("argumentos"))), ("De nada!", 1))
+args = visto("argumentos")[0]
+confere("só pesquisa na internet", [args[args.index(a) + 1] for a in ("--tools", "--permission-prompts", "--name")], ["WebSearch", "none", "Jarvis"])
+confere("sem personalizações nem chave de API", ("--safe-mode" in args, visto("chaves")), (True, [[]]))
+confere("memória não é enviada", any(x in json.dumps(visto("pergunta"), ensure_ascii=False) for x in ("Ana", "Recife", "violão")), False)
+chat = prefs["claude_chat"]["id"]
+ensaiar({"texto": "Oi."})
+claude.chat.perguntar("oi")
+confere("retoma o mesmo chat", visto("argumentos")[0][-2:], ["--resume", chat])
+ensaiar({"erro": "No conversation found with session ID"}, {"texto": "Oi de novo."})
+confere("chat apagado: abre outro", (claude.chat.perguntar("oi"), visto("argumentos")[1][-2], prefs["claude_chat"]["id"] != chat), ("Oi de novo.", "--session-id", True))
+prefs["claude_chat"]["perguntas"] = claude.PERGUNTAS_POR_CHAT
+ensaiar({"texto": "Oi."})
+claude.chat.perguntar("oi")
+confere("chat longo: abre outro", (visto("argumentos")[0][-2], prefs["claude_chat"]["perguntas"]), ("--session-id", 1))
+for passos, trecho in ((({"erro": "You've hit your session limit"},), "limite"), (({"erro": "Please run /login"},), "login"),
+                       (({"erro": "boom"},), "problema"), (("cai", "cai"), "problema"), (({"texto": " "},), "não trouxe")):
+    ensaiar(*passos)
+    try:
+        claude.chat.perguntar("oi")
+        confere(f"erro {trecho}", "sem erro", trecho)
+    except claude.ErroClaude as erro:
+        confere(f"erro {trecho}, e descansa", (trecho in str(erro), claude.pronto()), (True, False))
+ensaiar({"texto": "Oi."})
+confere("interrompido", claude.chat.perguntar("oi", interrompido=lambda: True), "")
+confere("ação", claude.acao('ACAO {"nome": "abrir", "dados": {"nome": "Spotify"}}'), ("abrir", {"nome": "Spotify"}))
+confere("não é ação", [claude.acao(x) for x in ("Abri o Spotify.", "ACAO abrir", 'Diga ACAO {"nome": "abrir"}')], [None] * 3)
+
+import assistente  # noqa: E402
+
+feitas = []
+f.abrir, f.FUNCOES["abrir"] = (lambda nome="": feitas.append(nome) or ("fala", "Abrindo.")), (lambda nome="": feitas.append(nome) or ("fala", "Abrindo."))
+f.FUNCOES["abrir"].__name__ = "abrir"
+a = assistente.Assistente(lambda *x: None, lambda v: None)
+a.pref = dict(prefs) | {"conversas": False}
+a._gerar = lambda *x, **k: {"content": "MODELO LOCAL"}
+pedido = {"texto": 'ACAO {"nome": "abrir", "dados": {"nome": "Spotify"}}'}
+ditas = []
+ensaiar(pedido, pedido | {"pesquisa": True}, {"texto": 'ACAO {"nome": "computador", "dados": {"acao": "desligar"}}'}, {"texto": "Oi, tudo certo por aqui."})
+confere("o Claude pede e o Jarvis faz", (a.perguntar("bora pro spotify", ditas.append), feitas, ditas), ("Abrindo.", ["Spotify"], ["Abrindo."]))
+confere("ação depois de ler a internet não vale", (a.perguntar("bora pro spotify"), feitas), ("Isso eu ainda não sei fazer.", ["Spotify"]))
+confere("ação fora da lista não vale", a.perguntar("bora descansar a máquina"), "Isso eu ainda não sei fazer.")
+ditas.clear()
+confere("fala uma vez só", (a.perguntar("e aí, novidade boa", ditas.append), ditas), ("Oi, tudo certo por aqui.", ["Oi, tudo certo por aqui."]))
+ensaiar({"erro": "boom"})
+confere("Claude caiu: modelo local", a.perguntar("me explica um buraco negro"), "MODELO LOCAL")
 import ddgs  # noqa: E402
 
 ddgs.DDGS = lambda **k: type("D", (), {"text": lambda *a, **k: [{"title": "T", "body": "B 26", "href": "https://www.x.com/1"}]})()
+ensaiar({"erro": "boom"})
 confere("Claude caiu: pesquisa comum", f.pesquisar_internet("x")[2][0]["site"], "x.com")
+claude.chat.fechar()
 fim()

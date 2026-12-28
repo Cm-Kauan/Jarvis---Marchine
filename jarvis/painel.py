@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QColorDialog, QFil
                                QPushButton, QScrollArea, QSizePolicy, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
 import atalhos
-import cofre_chaves
 import desenhos
 import memoria
 import preferencias
@@ -577,46 +576,19 @@ class Painel(QWidget):
 
     def _claude(self) -> QWidget:
         w, v = self._pagina()
-        v.addWidget(self._nota("Com o Claude, as pesquisas ficam melhores e você pode pedir “pergunta ao Claude…”. Sem ele, o Jarvis pesquisa sozinho."))
-        v.addLayout(self._chave("Usar o Claude nas pesquisas", "Envia só a sua pergunta; nunca a memória nem os arquivos", "claude"))
-        linha = QHBoxLayout()
-        self.chave = QLineEdit()
-        self.chave.setEchoMode(QLineEdit.Password)
-        self.chave.setPlaceholderText("Cole aqui a chave da API")
-        self.chave.setAccessibleName("Chave da API do Claude")
-        self.chave.returnPressed.connect(self._guardar_chave)
-        guardar, tirar = QPushButton("Guardar"), QPushButton("Remover")
-        guardar.clicked.connect(self._guardar_chave)
-        tirar.clicked.connect(self._remover_chave)
-        for p in (self.chave, guardar, tirar):
-            linha.addWidget(p, 1 if p is self.chave else 0)
-        v.addLayout(linha)
+        v.addWidget(self._nota("O Jarvis usa o Claude Code deste computador, com a sua assinatura: não precisa de chave de API. "
+                               "A conversa fica no chat “Jarvis”, no histórico do Claude Code desta pasta."))
+        v.addLayout(self._chave("Conversar pelo Claude", "O modelo local só é carregado se ele falhar", "claude"))
+        v.addLayout(self._escolha("Modelo", "O melhor gasta mais do seu limite", "claude_modelo", {"rapido": "Rápido", "melhor": "Melhor"}))
+        v.addLayout(self._chave("Deixar o Claude ler memória e arquivos", "Desligado, isso fica só no modelo local", "claude_pessoal"))
         self.testar = QPushButton("Testar conexão")
         self.testar.clicked.connect(self._testar_claude)
         v.addWidget(self.testar)
-        self.aviso_claude = self._nota("Há uma chave guardada." if cofre_chaves.ler() else "Nenhuma chave guardada aqui.")
+        self.aviso_claude = self._nota("")
         v.addWidget(self.aviso_claude)
         self.testou.connect(lambda texto: (self.aviso_claude.setText(texto), self.testar.setEnabled(True)))
-        v.addWidget(self._nota("A chave é criada em platform.claude.com e fica no Gerenciador de Credenciais do Windows. O uso é cobrado pela "
-                               "Anthropic, à parte da assinatura do Claude. Quem já entrou com “ant auth login” não precisa de chave."))
         v.addStretch()
         return self._rolavel(w)
-
-    def _guardar_chave(self) -> None:
-        chave = self.chave.text().strip()
-        if not chave:
-            return
-        try:
-            cofre_chaves.guardar(chave)
-            self.chave.clear()
-            self.aviso_claude.setText("Chave guardada. Use “Testar conexão” para conferir.")
-        except OSError:
-            self.aviso_claude.setText("O Windows não deixou guardar a chave.")
-
-    def _remover_chave(self) -> None:
-        cofre_chaves.apagar()
-        self.chave.clear()
-        self.aviso_claude.setText("Chave removida deste computador.")
 
     def _testar_claude(self) -> None:
         self.testar.setEnabled(False)

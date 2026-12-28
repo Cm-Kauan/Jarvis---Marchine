@@ -40,7 +40,7 @@ function Install-Pacote([string]$nome, [string]$id) {
 }
 function Test-Bibliotecas {
     if (-not (Test-Path $py)) { return $false }
-    & $py -c "import importlib.util as u, sys; sys.exit(any(u.find_spec(m) is None for m in ('faster_whisper','sounddevice','onnxruntime','misaki','ddgs','pdfplumber','docx','psutil','anthropic','PySide6')))"
+    & $py -c "import importlib.util as u, sys; sys.exit(any(u.find_spec(m) is None for m in ('faster_whisper','sounddevice','onnxruntime','misaki','ddgs','pdfplumber','docx','psutil','PySide6')))"
     return $LASTEXITCODE -eq 0
 }
 function Test-Ollama { try { return [bool](Invoke-RestMethod 'http://127.0.0.1:11434/api/version' -TimeoutSec 5) } catch { return $false } }

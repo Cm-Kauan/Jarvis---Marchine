@@ -213,11 +213,13 @@ def definir_cidade(cidade: str = ""):
 
 
 def pesquisar_internet(busca: str = ""):
-    if preferencias.ler()["claude"]:
-        resposta = perguntar_ao_claude(busca)
-        if resposta[1] not in _falhas_do_claude:
-            return resposta
-        print("Claude não respondeu; pesquisa comum")
+    import claude
+
+    if claude.pronto():
+        try:
+            return "fala", _claude(busca)
+        except claude.ErroClaude:
+            print("Claude não respondeu; pesquisa comum")
     from ddgs import DDGS
 
     achados = []
@@ -235,8 +237,9 @@ def pesquisar_internet(busca: str = ""):
     return "dados", "\n".join(f"- {a['titulo']} ({a['site']}): {a['texto']}" for a in achados), achados
 
 
-_falhas_do_claude: set[str] = set()
 parar_claude = lambda: False  # noqa: E731  (o assistente troca pelo clique que interrompe)
+claude_diz = None  # recebe a resposta do Claude frase por frase, para ser falada
+claude_falou = False
 
 
 def perguntar_ao_claude(texto: str = ""):
@@ -246,20 +249,29 @@ def perguntar_ao_claude(texto: str = ""):
         return "fala", "O Claude está desligado. Você pode ligar nas configurações, na página Claude."
     import claude
 
+    try:
+        return "fala", _claude(texto)
+    except claude.ErroClaude as erro:
+        return "fala", str(erro)
+
+
+def _claude(texto: str) -> str:
+    """Pergunta no chat do Jarvis e vai falando a resposta. Uma ação pedida aqui é ignorada: era só uma pergunta."""
+    import claude
+
     cidade = ""
     if localizacao.ligada() and re.search(r"\b(perto|aqui|proxim\w+|minha (cidade|regiao)|na regiao)\b", simples(texto)):
         try:
             cidade = localizacao.onde().nome
         except (localizacao.SemLocalizacao, httpx.HTTPError):
             pass
-    try:
-        r = claude.perguntar(texto, cidade, parar_claude)
-    except claude.ErroClaude as erro:
-        _falhas_do_claude.add(str(erro))
-        return "fala", str(erro)
-    if r.fontes:
-        return "fala", f"{r.texto} Fonte: {', '.join(r.fontes)}."
-    return "fala", r.texto
+    def dizer(frase: str) -> None:
+        global claude_falou
+        claude_falou = True
+        claude_diz(frase)
+
+    resposta = claude.chat.perguntar(texto + (f" (Estou em {cidade}.)" if cidade else ""), dizer if claude_diz else None, parar_claude)
+    return "Isso eu ainda não sei fazer." if claude.acao(resposta) else resposta
 
 
 # ---------- arquivos (somente leitura) ----------

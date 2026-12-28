@@ -227,6 +227,19 @@ class Chat:
                 return falavel(final)
 
 
+def uma_vez(instrucao: str, texto: str) -> str:
+    """Uma tarefa curta fora do chat: nada fica guardado, e o Claude não tem nenhuma ferramenta."""
+    processo = _abrir(["--no-session-persistence", "--tools", "", "--system-prompt", instrucao, "--output-format", "text"])
+    try:
+        saida, _ = processo.communicate(texto, timeout=30)
+    except subprocess.TimeoutExpired:
+        processo.kill()
+        raise ErroClaude("O Claude demorou demais para responder.") from None
+    if processo.returncode or not saida.strip():
+        raise _erro(saida or "sem resposta")
+    return saida.strip()
+
+
 class _ChatPerdido(Exception):
     pass
 

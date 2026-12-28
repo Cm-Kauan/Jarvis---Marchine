@@ -192,6 +192,18 @@ ditas.clear()
 confere("fala uma vez só", (a.perguntar("e aí, novidade boa", ditas.append), ditas), ("Oi, tudo certo por aqui.", ["Oi, tudo certo por aqui."]))
 ensaiar({"erro": "boom"})
 confere("Claude caiu: modelo local", a.perguntar("me explica um buraco negro"), "MODELO LOCAL")
+carregou = []
+assistente.motor.carregar = carregou.append
+a.ouvido = a.sintetizador = type("Falso", (), {"carregar": lambda self: None, "soltar": lambda self: None})()
+ensaiar()
+a.descansando, a.usou_local = False, False
+a._carregar_em_fila(True)
+a.descansar()
+confere("com o Claude, o modelo local nem entra na memória", (carregou, a.usou_local), ([], False))
+claude._indisponivel_ate, a.descansando = time.monotonic() + 60, False
+a._carregar_em_fila(True)
+a.descansar()
+confere("sem o Claude, entra e depois sai", carregou, ["30m", 0])
 import ddgs  # noqa: E402
 
 ddgs.DDGS = lambda **k: type("D", (), {"text": lambda *a, **k: [{"title": "T", "body": "B 26", "href": "https://www.x.com/1"}]})()

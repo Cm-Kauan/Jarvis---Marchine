@@ -342,6 +342,10 @@ coloredlogs==15.0.1 \
     --hash=sha256:612ee75c546f53e92e70049c9dbfcc18c935a2b9a53b66085ce9ef6a6e5c0934 \
     --hash=sha256:7c991aa71a4577af2f82600d8f8f3a89f936baeaf9b50a9c197da014e5bf16b0
     # via onnxruntime
+comtypes==1.5.1 \
+    --hash=sha256:364728c248bab2e5306739b008cebd203fc4d8293c5e3fc70d418e72a6c51be7 \
+    --hash=sha256:b0dad7f2e0d3112d0d0482b36070a994ecf78888f1aa57766cadad7cd90fb2c0
+    # via uiautomation
 cryptography==51.0.1 \
     --hash=sha256:0555f595f0c11827b2560d7f426cb8e7f149647fea4c51c459145864aca46d4c \
     --hash=sha256:0cef2293d42372bff229bf460f4f54901f57bc5cfdd3ad22db5eae905e28fd1b \
@@ -1444,6 +1448,10 @@ tzdata==2026.6 \
     --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec \
     --hash=sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d
     # via python-dateutil
+uiautomation==2.0.29 \
+    --hash=sha256:3c169112043ce21065aead1d79c3baebdafc9cf03bd24ded02b2db11d423d88d \
+    --hash=sha256:5dd51c9e77e70470142a13d903be67f256c445e7cf20b47ada0ece2bdaff9f32
+    # via -r requirements.txt
 uritemplate==4.2.0 \
     --hash=sha256:480c2ed180878955863323eea31b0ede668795de182617fef9c6ca09e6ec9d0e \
     --hash=sha256:962201ba1c4edcab02e60f9a0d3821e82dfc5d2d6662a21abd533879bdb8a686
@@ -1473,29 +1481,42 @@ winrt-runtime==4.2.1 \
     --hash=sha256:ea34b6b9a19409225b0f798e16201a08c1eb48b132a18fb80b0b952ac4c0548e
     # via
     #   -r requirements.txt
+    #   winrt-windows-applicationmodel
     #   winrt-windows-foundation
     #   winrt-windows-foundation-collections
     #   winrt-windows-media
     #   winrt-windows-media-control
     #   winrt-windows-storage-streams
+    #   winrt-windows-ui-notifications
+    #   winrt-windows-ui-notifications-management
+winrt-windows-applicationmodel==4!10.0.28000.3231 \
+    --hash=sha256:8172cf474ce51fc13221c24e9e7f30c291f4a97d277daeaf3e4c34558ca2b13d \
+    --hash=sha256:e09683a4130eab7f3f53fe91cc398c9f946623206fa15451dff86a4d3a0ed0a0
+    # via -r requirements.txt
 winrt-windows-foundation==4!10.0.28000.3231 \
     --hash=sha256:6ea26d3eba0a2ca7652f7aabb86d4d6887506a5ea2daad9c5784ee0359d4097d \
     --hash=sha256:c981f6d12d4cdaf0883a79973acc8cb3e7ad5be81b2d35efb4d0551a87f8f861
     # via
     #   -r requirements.txt
+    #   winrt-windows-applicationmodel
     #   winrt-windows-foundation-collections
     #   winrt-windows-media
     #   winrt-windows-media-control
     #   winrt-windows-storage-streams
+    #   winrt-windows-ui-notifications
+    #   winrt-windows-ui-notifications-management
 winrt-windows-foundation-collections==4!10.0.28000.3231 \
     --hash=sha256:17a3e919d23d6ad35fd2ecb81b2a0ef54e52a1095b4e80b364ef9b98a2f48510 \
     --hash=sha256:a4bf6ec4f714c7feb00edb2bb3bd04231828eb81ae7a21ae50c19e3ad703f5a7
     # via
     #   -r requirements.txt
+    #   winrt-windows-applicationmodel
     #   winrt-windows-foundation
     #   winrt-windows-media
     #   winrt-windows-media-control
     #   winrt-windows-storage-streams
+    #   winrt-windows-ui-notifications
+    #   winrt-windows-ui-notifications-management
 winrt-windows-media==4!10.0.28000.3231 \
     --hash=sha256:899bd729150bf5e25b163522a74ed2cc3ba28256c063b070eed1ec02f61fbf72 \
     --hash=sha256:97d86f60f50f2bfa53d20cdc5ebac2f72c583eb0b4387dcd45af3bafedf760f7
@@ -1509,5 +1530,14 @@ winrt-windows-storage-streams==4!10.0.28000.3231 \
     --hash=sha256:e50fe31d3e4613ebacb1247e6f9b26483ed0220a7fe900fa363c908066707fbc
     # via
     #   -r requirements.txt
+    #   winrt-windows-applicationmodel
     #   winrt-windows-media
     #   winrt-windows-media-control
+winrt-windows-ui-notifications==4!10.0.28000.3231 \
+    --hash=sha256:6a20e33a25bb0eb09e61378a8f45edab67540edf8ef408b1d722ad4aa07063b2 \
+    --hash=sha256:80b9e4f8c352488a20818f6182ff2b262b0f1a5bd22593116cadd763981f27bf
+    # via -r requirements.txt
+winrt-windows-ui-notifications-management==4!10.0.28000.3231 \
+    --hash=sha256:2c319c64f8ef425ed22a9705681bdca61027c0a6751331638221fe8cd2e7c735 \
+    --hash=sha256:4316aa6dd4f8737ba598a436cd3746c1bc9964211f7e3b52e39542fb4b9a69fb
+    # via -r requirements.txt

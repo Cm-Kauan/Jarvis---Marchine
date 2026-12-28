@@ -20,3 +20,7 @@ winrt-Windows.Foundation.Collections
 winrt-Windows.Media
 winrt-Windows.Media.Control
 winrt-Windows.Storage.Streams
+winrt-Windows.ApplicationModel
+winrt-Windows.UI.Notifications
+winrt-Windows.UI.Notifications.Management
+uiautomation

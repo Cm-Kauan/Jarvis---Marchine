@@ -114,7 +114,7 @@ prefs["voz"] = "mistura"
 ilha.abrir_painel()
 assentar()
 n = ilha.painel
-for i in range(8):
+for i in range(9):
     n.ir(i)
     QTest.qWait(60)
     foto(f"painel{i}")
@@ -292,6 +292,16 @@ ilha_.desempenho.tela_cheia = lambda: True
 ilha.musica(faixa)
 confere("em tela cheia, o cartão não aparece", ilha.cartao.isActive(), False)
 ilha.musica(None)
+ilha.mudar("mensagem", "Ana Souza: você vem hoje?", "mensagem")
+assentar()
+confere("mensagem usa a ilha pequena", (ilha._aberta(), ilha.h < 120), (False, True))
+foto("mensagem")
+prefs["tela_aberta"] = True
+ilha._mudou("tela_aberta")
+ilha.mudar("pensando", "Manda mensagem pra Ana perguntando se ela vem hoje")
+ilha.mudar("falando", "Para Ana Souza: “Você vem hoje?” Posso mandar?", "mensagem")
+assentar()
+foto("confirmar")
 
 if "--imagens" in sys.argv:
     prefs.update(cor="azul", tema="preto", lado="centro", tamanho=100, opacidade=100, altura="cima", ondas_da_cor=True, tela_aberta=True)
@@ -315,9 +325,11 @@ if "--imagens" in sys.argv:
         p.end()
         folha.save(str(arquivo))
     destino = Path(sys.argv[2]) if len(sys.argv) > 2 else RAIZ / "docs"
+    fotos["painel8"].save(str(destino / "painel-whatsapp.png"))
     fotos["cerebro"].save(str(destino / "cerebro.png"))
     montar(destino / "ilha.png", ["ouvindo", "internet", "clima", "abrir"], 2, 680, 392)
     montar(destino / "musica.png", ["musica_cartao", "musica_nome"], 2, 340, 100)
+    montar(destino / "whatsapp.png", ["confirmar", "mensagem"], 2, 680, 400)
     montar(destino / "temas.png", [f"tema{i}" for i in range(4)], 2, 680, 392)
     montar(destino / "primeiros-ajustes.png", ["painel4", "painel6", "painel7", "painel0"], 2, 724, 550)
     montar(destino / "capa.png", ["capa"], 1, 680, 392, "#0D1117")

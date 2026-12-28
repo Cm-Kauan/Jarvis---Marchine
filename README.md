@@ -26,6 +26,7 @@ O modelo de linguagem, o reconhecimento de voz e a fala rodam na sua máquina. A
 | 🌦️ **Informa** | Clima, hora, datas, contas, cotações e pesquisas na internet, dizendo a fonte |
 | 💻 **Controla o computador** | Abre e fecha programas, sites e pastas; cuida do volume e da música; captura a tela; bloqueia, reinicia e desliga |
 | 🎵 **Toca música** | "Toca Highway to Hell" toca direto no Spotify, sem senha; a ilha mostra a capa e o nome do que está tocando |
+| 💬 **Cuida do WhatsApp** | Manda mensagem por voz, sempre confirmando antes; avisa quando chega uma, lê e sugere a resposta no seu estilo |
 | 🧠 **Lembra** | Guarda o que você pede em notas que o Obsidian abre, com um cérebro navegável que liga pessoas, projetos e conversas |
 | 📄 **Lê seus documentos** | `.txt`, `.md`, `.csv`, `.pdf` e `.docx` de Documentos, Área de Trabalho e Downloads |
 | 🔊 **Fala do seu jeito** | 11 opções de voz, todas locais, incluindo uma mistura que você ajusta |
@@ -255,6 +256,27 @@ O Jarvis pode usar o [Claude Code](https://claude.com/claude-code) instalado no 
 - **O que é enviado:** o que você fala ou digita e que o Jarvis não resolve sozinho, com a data e a hora. A cidade vai junto apenas em pesquisas, se a localização estiver ligada e a pergunta falar em "perto" ou "aqui". A memória e o conteúdo dos arquivos só vão se você ligar "Deixar o Claude ler memória e arquivos".
 - Sem Claude, ou se ele falhar, o modelo local e a pesquisa comum continuam funcionando.
 
+## WhatsApp (opcional)
+
+![WhatsApp](docs/whatsapp.png)
+
+1. Instale o WhatsApp da Microsoft Store e entre na sua conta.
+2. Em Configurações > WhatsApp, ligue "Usar o WhatsApp" e importe a agenda do celular ou do Google, em `.vcf` ou `.csv`. Também dá para dizer "salva o contato Ana, 11 91234 5678".
+
+| Diga | O que acontece |
+|---|---|
+| "Manda mensagem pro Gabriel perguntando se ele vem hoje" | Escreve "Você vem hoje?", mostra e pergunta se pode mandar |
+| "Manda mensagem pro Gabriel" | Se houver mais de um, pergunta qual; depois, o que mandar |
+| "Muda para…" / "Não" | Troca o texto e confirma de novo / não manda |
+| "Lê minhas mensagens" | Lê as que chegaram desde que o Jarvis abriu |
+| "Responde a Ana que eu já vou" | Prepara a resposta e confirma |
+| "O que eu respondo?" | O Claude sugere uma resposta no seu estilo, e você confirma |
+
+- **Nada sai sem o seu "sim".** O Jarvis abre a conversa pelo número e só aperta Enter se o campo tiver exatamente o texto confirmado. Na dúvida, deixa a mensagem escrita e avisa.
+- Usa o aplicativo oficial e os avisos do Windows, e não programas que imitam o WhatsApp, que podem levar ao bloqueio da conta. Por isso o WhatsApp aparece na tela na hora de enviar, e o computador precisa estar desbloqueado.
+- As mensagens recebidas ficam só na memória do programa. Os contatos ficam em `%LOCALAPPDATA%\AssistenteVoz\contatos.json`, em texto comum.
+- O Claude recebe a mensagem que chegou só quando você pede uma sugestão. Em pedidos como "avisa que…", recebe o que você quer dizer, sem o nome do contato.
+
 ## Privacidade e segurança
 
 - O áudio é analisado na memória do computador e nunca é gravado. Fica guardado o que você pede para lembrar e, só se você ligar essa opção, o texto das conversas.
@@ -308,6 +330,7 @@ docs/                         imagens
 | `motor.py` | Ollama e faster-whisper |
 | `vozes.py` | Kokoro, misturas e Piper |
 | `tocando.py` | O que está tocando, segundo o Windows, e tocar no Spotify |
+| `whatsapp.py` | Contatos, envio com confirmação e avisos de mensagem |
 | `cotacoes.py` / `localizacao.py` / `claude.py` | Moedas / posição do Windows / Claude |
 | `fontes.py` | Confere os números e escolhe a fonte |
 | `desempenho.py` | Uso do processador e da placa de vídeo |
@@ -326,7 +349,8 @@ $py = "$env:LOCALAPPDATA\AssistenteVoz\ambiente\Scripts\python.exe"
 & $py testes\testar_comandos.py
 & $py testes\testar_interpretacao.py       # mais de 300 frases do dia a dia, sem executar nada
 & $py testes\testar_palmas.py
-& $py testes\testar_novidades.py           # cotações, fontes, conversas, cérebro e Claude simulado
+& $py testes\testar_novidades.py           # cotações, fontes, música, conversas, cérebro e Claude simulado
+& $py testes\testar_whatsapp.py            # contatos, confirmação e avisos, sem enviar nada
 & $py testes\testar_visual.py              # ondas, cores e ordem dos sons, sem tocar nada
 & $py testes\testar_interface.py            # --imagens refaz as figuras de docs/
 & $py testes\gerar_instalacao.py            # refaz as imagens do instalador, sem instalar nada
@@ -344,6 +368,7 @@ Os testes usam preferências e memória temporárias, e as ações no computador
 - "Hey Jarvis" precisa do H soprado, quase "rei Jarvis".
 - Headsets com redução de ruído podem abafar as palmas. Use "Calibrar palmas".
 - Na RX 580, o modelo às vezes devolveu texto sem sentido ou erro 500, e uma vez ficou cerca de 2 minutos parado antes de responder. Há uma proteção em `assistente.py`, mas a causa não foi confirmada.
+- O envio pelo WhatsApp foi testado com o aplicativo simulado; falta confirmar com uma mensagem de verdade.
 - Tocar direto funciona com faixas e com o Spotify instalado. Estilos, playlists e faixas não encontradas abrem uma busca no YouTube.
 - A localização de um computador sem GPS é aproximada; o Jarvis diz a margem de erro.
 

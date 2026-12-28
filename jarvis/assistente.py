@@ -30,6 +30,7 @@ import localizacao
 import memoria
 import motor
 import preferencias
+import whatsapp
 from chamada import PEDACO, DetectorChamada
 from motor import frases
 from palmas import BLOCO, TAXA, DetectorPalmas, ajustar
@@ -178,6 +179,22 @@ class Assistente(threading.Thread):
     def _usando(self, desenho: str, texto: str) -> None:
         self.tarefa = desenho
         self.avisar("tarefa", texto, desenho)
+
+    def chegou_mensagem(self, mensagem: whatsapp.Mensagem) -> None:
+        """Vem da vigia do WhatsApp. Não interrompe uma conversa: entra na fila e aparece quando ela acabar."""
+        if not (self.pausado.is_set() or desempenho.tela_cheia()):
+            self.pedidos.put(("anunciar", (mensagem,)))
+
+    def anunciar(self, mensagem: whatsapp.Mensagem) -> None:
+        self.parar.clear()
+        self.tarefa = "mensagem"
+        efeitos.tocar("aviso", esperar=True)
+        texto = mensagem.texto if len(mensagem.texto) <= 160 else mensagem.texto[:157] + "…"
+        self.avisar("mensagem", f"{mensagem.de}: {texto}", "mensagem")
+        if self.pref["whatsapp_falar"]:
+            self.falar(f"Mensagem de {mensagem.de}: {texto}")
+        else:
+            self.parar.wait(5)
 
     def provar_voz(self) -> None:
         self.parar.clear()

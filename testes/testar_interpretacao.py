@@ -77,7 +77,7 @@ CASOS = [
     ("dolar pra real", CAMBIO, "dolar", "1.0"), ("quanto custa um dólar", CAMBIO, "dolar", "1.0"), ("quanto custa uma geladeira", WEB), ("o dólar vai subir?", None),
     ("abre o youtube e pesquisa gatos", "buscar_em", "youtube", "gatos"), ("toca Legião Urbana", "tocar_musica", "legiao urbana"), ("quero ouvir música", "escolher_musica"),
     ("abre aí o steam", "abrir", "o steam"), ("quero abrir o discord", "abrir", "o discord"), ("abre github.com", "abrir", "github.com"), ("próximo vídeo", "musica", "proxima"),
-    ("desliga o som", "volume", "mudo"), ("desliga a luz", "nao_sei_fazer"), ("aumenta o brilho da tela", "nao_sei_fazer"), ("manda mensagem pra Ana", "nao_sei_fazer"), ("reinicia", "computador"),
+    ("desliga o som", "volume", "mudo"), ("desliga a luz", "nao_sei_fazer"), ("aumenta o brilho da tela", "nao_sei_fazer"), ("manda mensagem pra Ana", "enviar_mensagem", "Ana", "", ""), ("reinicia", "computador"),
     ("quanto é 15% de 200", "calcular", "30.0"), ("quanto é 7 vezes 8", "calcular", "56.0"), ("quanto é 2 + 3 x 4", "calcular", "14.0"), ("1.500 dividido por 4", "calcular", "375.0"), ("quanto é 10 dividido por 0", None),
     ("anota comprar leite", "anotar_tarefa", "comprar leite"), ("minhas tarefas", "ver_tarefas"), ("o que eu tenho que fazer hoje?", "ver_tarefas"), ("onde está meu currículo", "procurar_arquivos", "curriculo"),
     ("qual o maior país do mundo", WEB), ("quantos anos tem o Lula", WEB), ("me lembra amanhã de pagar a conta de luz", "anotar_tarefa", "pagar a conta de luz (amanhã)"),
@@ -137,7 +137,7 @@ def confere(nome, veio, certo):
 nomes = lambda frase: [(p[0].__name__, *p[1:]) for p in f.entender_pedidos(frase)]  # noqa: E731
 f._anterior = None
 confere("dois pedidos", nomes("abre o Chrome e aumenta o volume"), [("abrir", "o chrome"), ("volume", "aumenta o volume")])
-confere("abre e avisa o que não faz", nomes("abre o whatsapp e manda mensagem pra Ana"), [("abrir", "whatsapp"), ("nao_sei_fazer", "manda mensagem para ana")])
+confere("abre e avisa o que não faz", nomes("abre o gmail e manda mensagem pra Ana"), [("abrir", "gmail"), ("nao_sei_fazer", "manda mensagem para ana")])
 confere("dois pedidos sem e", nomes("abre o vs code, pausa a música"), [("abrir", "o vs code"), ("musica", "pausar")])
 confere("dois programas", nomes("abre o chrome e o discord"), [("abrir", "o chrome"), ("abrir", "o discord")])
 for antes, frase, certo in (((f.previsao_do_tempo, "santos", "hoje"), "e amanhã?", (CLIMA, "santos", "amanha")), ((f.previsao_do_tempo, "", "amanha"), "e em Recife?", (CLIMA, "recife", "amanha")),

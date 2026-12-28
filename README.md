@@ -300,7 +300,7 @@ Em Configurações > Geral, **Desempenho** define quanto o Jarvis segura:
 | Equilibrado (padrão) | após 30 minutos parado |
 | Rápido | só ao pausar ou em tela cheia |
 
-Medido no computador acima: parado e descansado, 0,2% do processador e cerca de 220 MB de RAM.
+Medido no computador acima: parado e descansado, 0,2% do processador e cerca de 220 MB de RAM. Com o Claude ligado, o modelo local de 3,3 GB fica fora da memória. Para ouvir, o Jarvis usa os núcleos físicos (até 8) por uns 2 segundos, menos no modo econômico.
 
 ## Organização
 

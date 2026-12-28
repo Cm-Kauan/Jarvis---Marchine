@@ -32,7 +32,7 @@ def pedido(frase):
 E, R = "enviar_mensagem", "responder_mensagem"
 for frase, certo in (
         ("Manda mensagem pro José Ângelo perguntando se ele vai estar em casa mais tarde.", (E, "José Ângelo", "perguntando se ele vai estar em casa mais tarde", "sim")),
-        ("manda uma mensagem pro Gabriel", (E, "Gabriel", "", "")), ("Jarvis, envia um zap para a Ana: já estou chegando", (E, "Ana", "já estou chegando", "")),
+        ("Manda mensagem para o Gabriel, perguntando se ele vem hoje.", (E, "Gabriel", "perguntando se ele vem hoje", "sim")), ("manda uma mensagem pro Gabriel", (E, "Gabriel", "", "")), ("Jarvis, envia um zap para a Ana: já estou chegando", (E, "Ana", "já estou chegando", "")),
         ("manda mensagem no WhatsApp pra Ana dizendo que eu vou atrasar", (E, "Ana", "dizendo que eu vou atrasar", "sim")),
         ("manda mensagem pra Ana Souza já estou indo aí", (E, "Ana Souza", "já estou indo aí", "")), ("manda oi pra Ana", (E, "Ana", "oi", "")),
         ("manda feliz aniversário pro Carlos no WhatsApp", (E, "Carlos", "feliz aniversário", "")), ("avisa a Ana que eu cheguei", (E, "Ana", "que eu cheguei", "sim")),

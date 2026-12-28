@@ -7,6 +7,7 @@ Funciona com Spotify, navegador e qualquer programa que apareça nos controles d
 from __future__ import annotations
 
 import asyncio
+import difflib
 import os
 import re
 import threading
@@ -117,10 +118,10 @@ _SOLTAS = {"a", "o", "as", "os", "de", "da", "do", "das", "dos", "e", "um", "uma
 
 
 def _serve(termo: str, titulo: str) -> bool:
-    """O título do resultado tem todas as palavras pedidas; um parecido não serve."""
+    """O título do resultado tem todas as palavras pedidas, aceitando nomes ouvidos quase certos, como "Chororó"."""
     achadas = set(re.findall(r"\w+", simples(titulo)))
     pedidas = [p for p in re.findall(r"\w+", simples(termo)) if p not in _SOLTAS]
-    return bool(pedidas) and all(p in achadas for p in pedidas)
+    return bool(pedidas) and all(p in achadas or (len(p) > 4 and difflib.get_close_matches(p, achadas, 1, 0.75)) for p in pedidas)
 
 
 def achar_no_spotify(termo: str) -> str | None:

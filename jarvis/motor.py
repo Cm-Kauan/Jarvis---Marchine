@@ -127,7 +127,8 @@ class Ouvido:
     def transcrever(self, pcm: np.ndarray) -> str:
         """Recebe int16 em 16 kHz; nada passa pelo disco."""
         with self._trava:
-            partes, _ = self._abrir().transcribe(pcm.astype(np.float32) / 32768, language="pt")
+            partes, _ = self._abrir().transcribe(pcm.astype(np.float32) / 32768, language="pt", beam_size=1,
+                                                 without_timestamps=True, condition_on_previous_text=False)
             return " ".join(p.text.strip() for p in partes).strip()
 
 

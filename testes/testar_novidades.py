@@ -112,7 +112,7 @@ print(f"     {len(g.nos)} nós: montar {montou * 1000:.0f} ms, {passos} passos d
 import tocando  # noqa: E402
 
 for termo, titulo, certo in (("highway to hell", "Highway to Hell - song and lyrics by AC/DC | Spotify", True), ("evidências do chitãozinho", "Evidências - song by Chitãozinho & Xororó", True),
-                             ("evidências", "Boate Azul - song by Bruno & Marrone", False), ("a música", "A Música", False)):
+                             ("evidências do chitãozinho e chororó", "Evidências - song by Chitãozinho & Xororó", True), ("evidências", "Boate Azul - song by Bruno & Marrone", False), ("a música", "A Música", False)):
     confere(f"faixa certa: {termo} / {titulo[:12]}", tocando._serve(termo, titulo), certo)
 tocando.tem_spotify, tocando.achar_no_spotify = lambda: True, lambda termo: "x" * 22
 tocando.tocar_no_spotify = lambda codigo: tocando.Faixa("Evidências", "Chitãozinho & Xororó", True)

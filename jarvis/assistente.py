@@ -168,7 +168,7 @@ class Assistente(threading.Thread):
         if chave.startswith("claude"):
             threading.Thread(target=claude.chat.fechar, daemon=True).start()  # reabre com a escolha nova
         if chave == "desempenho" and hasattr(self, "ouvido"):
-            self.ouvido.threads = self.sintetizador.threads = desempenho.threads(self.pref)
+            self.ouvido.threads, self.sintetizador.threads = desempenho.threads_para_ouvir(self.pref), desempenho.threads(self.pref)
             self.ouvido.soltar()
             self.sintetizador.soltar()
             if not self.descansando and self.usou_local:
@@ -226,7 +226,7 @@ class Assistente(threading.Thread):
         if not claude.pronto():  # com o Claude, o Ollama só abre se ele falhar
             self._esperar_ollama()
         nucleos = desempenho.threads(self.pref)
-        self.ouvido, self.sintetizador = motor.Ouvido(nucleos), Sintetizador(nucleos)
+        self.ouvido, self.sintetizador = motor.Ouvido(desempenho.threads_para_ouvir(self.pref)), Sintetizador(nucleos)
         try:
             self.sintetizar("Oi.")  # confere a voz
         except Exception:

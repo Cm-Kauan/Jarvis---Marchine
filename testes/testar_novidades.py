@@ -108,6 +108,19 @@ confere("limita os nós", len(g.nos) < 340 and g.fora > 0)
 confere("para sozinho", passos < 600)
 print(f"     {len(g.nos)} nós: montar {montou * 1000:.0f} ms, {passos} passos de {cada * 1000:.1f} ms")
 
+# ---------- música ----------
+import tocando  # noqa: E402
+
+for termo, titulo, certo in (("highway to hell", "Highway to Hell - song and lyrics by AC/DC | Spotify", True), ("evidências do chitãozinho", "Evidências - song by Chitãozinho & Xororó", True),
+                             ("evidências", "Boate Azul - song by Bruno & Marrone", False), ("a música", "A Música", False)):
+    confere(f"faixa certa: {termo} / {titulo[:12]}", tocando._serve(termo, titulo), certo)
+tocando.tem_spotify, tocando.achar_no_spotify = lambda: True, lambda termo: "x" * 22
+tocando.tocar_no_spotify = lambda codigo: tocando.Faixa("Evidências", "Chitãozinho & Xororó", True)
+confere("toca no Spotify", f.comando_direto("toca evidências")[1], "Tocando Evidências, de Chitãozinho & Xororó.")
+tocando.atual = tocando.Faixa("Oceano", "Djavan", False)
+confere("que música é essa", f.comando_direto("que música é essa?")[1], "Está pausada Oceano, de Djavan.")
+tocando.atual = None
+
 # ---------- Claude, contra um Claude Code falso ----------
 roteiro = TEMP / "roteiro.json"
 os.environ["JARVIS_ROTEIRO"], os.environ["ANTHROPIC_API_KEY"] = str(roteiro), "nao-pode-passar"

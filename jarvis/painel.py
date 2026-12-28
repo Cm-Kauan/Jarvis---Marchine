@@ -495,6 +495,7 @@ class Painel(QWidget):
         v.addLayout(self._regua("Opacidade", self.p["opacidade"], 30, 100, lambda n: self._salvar("opacidade", n)))
         v.addWidget(self._nota("A opacidade vale para a ilha parada, sem o mouse em cima."))
         v.addLayout(self._chave("Tela grande na conversa", "Ondas grandes, pergunta, resposta e etapas", "tela_aberta"))
+        v.addLayout(self._chave("Música na ilha", "Mostra a capa e o nome quando a música muda", "musica_na_ilha"))
         v.addLayout(self._chave("Ilha mínima", "Parada, vira só um traço; o mouse abre", "ilha_minima"))
         v.addLayout(self._chave("Animações", "Desligadas, gastam menos processador", "animacoes"))
         v.addLayout(self._chave("Sons", "Avisam quando o Jarvis ouve, pensa, termina ou erra", "sons"))

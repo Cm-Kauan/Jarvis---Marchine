@@ -28,6 +28,7 @@ import entender
 import localizacao
 import memoria
 import preferencias
+import tocando
 from textos import palavras as _palavras
 from textos import simples
 
@@ -693,6 +694,21 @@ def buscar_em(site: str = "youtube", termo: str = ""):
     return "fala", f"Abri a busca por {termo} no {nome}."
 
 
+def tocar_musica(termo: str = ""):
+    """Toca no Spotify, se ele estiver instalado e a faixa for achada; senão, abre a busca no YouTube."""
+    if preferencias.ler()["internet"] and tocando.tem_spotify() and (codigo := tocando.achar_no_spotify(termo)):
+        faixa = tocando.tocar_no_spotify(codigo)
+        return "fala", f"Tocando {faixa.nome}." if faixa else "Abri a música no Spotify, mas ele ainda não começou a tocar."
+    return buscar_em("youtube", termo)
+
+
+def que_musica():
+    faixa = tocando.atual
+    if faixa is None:
+        return "fala", "Não vi nenhuma música tocando."
+    return "fala", f"{'Está tocando' if faixa.tocando else 'Está pausada'} {faixa.nome}."
+
+
 _ESTILOS = (r"rock|sertanejo|sertaneja|funk|samba|sambinha|pagode|pagodinho|mpb|jazz|blues|pop|rap|trap|hip hop|forro|piseiro|axe|reggae|gospel|louvor|eletronica|lofi|lo fi|classica|bossa nova|metal|kpop|k pop|indie|reggaeton"
             r"|anos \d0|internacional|nacional|romantica|calma|animada|relaxante")
 _SOM = r"(?:musiquinhas?|musicas?|som|sonzinho|sonzao|playlist|cancao|trilha)"
@@ -716,7 +732,10 @@ def _musica_pedida(t: str) -> tuple | None:
         return None
     if claro or re.search(rf"\b{_SOM} (?:d[aeo]s?|para|com) \w", t) or re.fullmatch(rf"(?:(?:{_ESTILOS})(?: |$))+", termo):  # "coloca o celular para carregar" não é música
         tipo = re.search(rf"\b({_SOM}) (?=(?:de|para|com) \w|(?:{_ESTILOS})\b)", t)  # "playlist de estudo", "musica calma"
-        return _pedido(buscar_em, "youtube", (f"{tipo.group(1)} " if tipo else "") + re.sub(r" no youtube$", "", termo))
+        estilo = tipo or re.fullmatch(rf"(?:(?:{_ESTILOS})(?: |$))+", termo)  # estilo ou playlist não é uma faixa
+        if estilo or termo.endswith(" no youtube"):
+            return _pedido(buscar_em, "youtube", (f"{tipo.group(1)} " if tipo else "") + re.sub(r" no youtube$", "", termo))
+        return _pedido(tocar_musica, re.sub(r" no spotify$", "", termo))
     return None
 
 
@@ -729,7 +748,8 @@ def escolher_musica():
             return tentar(musica, "tocar")
         if (outro := comando_direto(resposta)) is not None:  # mudou de assunto, ou disse "toca Djavan"
             return outro
-        return tentar(buscar_em, "youtube", re.sub(r"^(?:(?:pode )?ser |quero |quero ouvir |acho que |uma? |algum[a]? )+", "", t))
+        pedida = re.sub(r"^(?:(?:pode )?ser |quero |quero ouvir |acho que |uma? |algum[a]? )+", "", t)
+        return tentar(buscar_em, "youtube", pedida) if re.fullmatch(rf"(?:(?:{_ESTILOS})(?: |$))+", pedida) else tentar(tocar_musica, pedida)
     return "pergunta", "O que você quer ouvir? Diga um artista, uma música ou um estilo.", tocar
 
 
@@ -902,6 +922,9 @@ def _entender(texto: str, t: str) -> tuple | None:
     if re.fullmatch(rf"((volta|voltar|volte)( {faixa})|((coloca|bota|poe|toca|volta|vai) )?(para )?(a )?(musica |faixa )?anterior)", t):
         return _pedido(musica, "anterior")
 
+    if re.fullmatch(r"(?:que|qual)(?: e)?(?: o nome)?(?: d?[ae]ss?a| d?a| d?est?a)? ?(?:musica|som|cancao)(?: e (?:essa|esta|esse))?(?: que)?(?: esta)?(?: tocando)?(?: agora)?"
+                    r"|(?:o )?que (?:musica )?(?:e que )?esta tocando(?: agora)?|quem (?:esta cantando|canta)(?: (?:essa|esta)(?: musica)?)?", t) and t not in ("que musica", "que som"):
+        return _pedido(que_musica)
     if (som := _musica_pedida(t)) is not None:
         return som
     if m := re.match(r"(?:pesquisa|pesquise|pesquisar|busca|busque|procura|procure) (.+) no (youtube)$", t):
@@ -980,6 +1003,7 @@ TAREFAS = {
     "volume": ("volume", "Ajustando o volume…", "computador"), "musica": ("musica", "Controlando a música…", "computador"),
     "computador": ("computador", "Falando com o computador…", "computador"),
     "cotacao": ("internet", "Consultando a cotação…", "internet"), "converter_reais": ("internet", "Consultando a cotação…", "internet"),
+    "tocar_musica": ("musica", "Procurando a música…", "computador"), "que_musica": ("musica", "Vendo o que está tocando…", ""),
     "buscar_em": ("internet", "Abrindo a busca…", "computador"),
     "hora_em": ("hora", "Vendo a hora…", "internet"), "onde_estou": ("internet", "Vendo onde estamos…", "localizacao"),
     "perguntar_ao_claude": ("pensando", "Perguntando ao Claude…", "internet"), "abrir_cerebro": ("memoria", "Abrindo o cérebro…", "memoria"),

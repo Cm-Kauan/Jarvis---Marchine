@@ -1,8 +1,9 @@
-"""Exercita a ilha e as configurações sem o assistente. Com --imagens, refaz as figuras de docs/."""
+"""Exercita a ilha e as configurações sem o assistente. Com --imagens, refaz as figuras de docs/ ou da pasta dada depois."""
 import importlib.machinery
 import importlib.util
 import sys
 from datetime import datetime
+from pathlib import Path
 
 from apoio import RAIZ, TEMP, confere, fim, prefs, preferencias
 
@@ -251,6 +252,47 @@ esperar(lambda: ilha.painel is None)
 confere("apresentação termina", (ilha.painel, prefs["apresentado"]), (None, True))
 confere("nome vai para a memória", "Rui" in memoria.contexto("oi"))
 
+# ---------- música na ilha ----------
+from PySide6.QtCore import QBuffer, QIODevice  # noqa: E402
+from PySide6.QtGui import QLinearGradient  # noqa: E402
+
+desenho = QImage(300, 300, QImage.Format_RGB32)
+tinta, cores = QPainter(desenho), QLinearGradient(0, 0, 300, 300)
+cores.setColorAt(0, QColor("#ff5f6d"))
+cores.setColorAt(1, QColor("#ffc371"))
+tinta.fillRect(desenho.rect(), cores)
+tinta.end()
+bytes_ = QBuffer()
+bytes_.open(QIODevice.WriteOnly)
+desenho.save(bytes_, "PNG")
+Faixa = ilha_.tocando.Faixa
+ilha_.desempenho.tela_cheia = lambda: False
+ilha.sobre = False
+ilha.mudar("dormindo", "")
+for _ in range(200):
+    ilha.ondas.passo(0.033)
+faixa = Faixa("Uma música de nome bem comprido para caber aqui", "Banda de Teste", True, bytes(bytes_.data()))
+ilha.musica(faixa)
+assentar()
+confere("música nova mostra o cartão", (ilha._musica_a_mostra(), round(ilha.w)), ("cartao", 300))
+foto("musica_cartao")
+ilha.cartao.stop()
+ilha._ajustar()
+assentar()
+confere("depois fica só o nome", (ilha._musica_a_mostra(), round(ilha.h)), ("nome", 28))
+foto("musica_nome")
+prefs["ilha_minima"] = True
+ilha._mudou("ilha_minima")
+confere("na ilha mínima, o nome não fica", ilha._musica_a_mostra(), "")
+prefs["ilha_minima"] = False
+ilha._mudou("ilha_minima")
+ilha.musica(Faixa(faixa.titulo, faixa.artista, False, faixa.capa))
+confere("pausada, some", ilha._musica_a_mostra(), "")
+ilha_.desempenho.tela_cheia = lambda: True
+ilha.musica(faixa)
+confere("em tela cheia, o cartão não aparece", ilha.cartao.isActive(), False)
+ilha.musica(None)
+
 if "--imagens" in sys.argv:
     prefs.update(cor="azul", tema="preto", lado="centro", tamanho=100, opacidade=100, altura="cima", ondas_da_cor=True, tela_aberta=True)
     for nome, cor, tema in (("capa", "azul", "preto"), ("tema0", "azul", "preto"), ("tema1", "verde", "grafite"), ("tema2", "laranja", "noite"), ("tema3", "roxo", "claro")):
@@ -272,9 +314,10 @@ if "--imagens" in sys.argv:
             p.drawImage(i % colunas * larg * 2, i // colunas * alt * 2 + 16, f)
         p.end()
         folha.save(str(arquivo))
-    destino = RAIZ / "docs"
+    destino = Path(sys.argv[2]) if len(sys.argv) > 2 else RAIZ / "docs"
     fotos["cerebro"].save(str(destino / "cerebro.png"))
     montar(destino / "ilha.png", ["ouvindo", "internet", "clima", "abrir"], 2, 680, 392)
+    montar(destino / "musica.png", ["musica_cartao", "musica_nome"], 2, 340, 100)
     montar(destino / "temas.png", [f"tema{i}" for i in range(4)], 2, 680, 392)
     montar(destino / "primeiros-ajustes.png", ["painel4", "painel6", "painel7", "painel0"], 2, 724, 550)
     montar(destino / "capa.png", ["capa"], 1, 680, 392, "#0D1117")

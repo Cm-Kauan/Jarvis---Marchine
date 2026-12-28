@@ -25,6 +25,7 @@ O modelo de linguagem, o reconhecimento de voz e a fala rodam na sua máquina. A
 | 🎙️ **Conversa** | Acorda com "Hey Jarvis", duas palmas, um clique ou o teclado. Entende "e amanhã?", "repete" e "deixa pra lá", e pergunta quando o pedido é vago |
 | 🌦️ **Informa** | Clima, hora, datas, contas, cotações e pesquisas na internet, dizendo a fonte |
 | 💻 **Controla o computador** | Abre e fecha programas, sites e pastas; cuida do volume e da música; captura a tela; bloqueia, reinicia e desliga |
+| 🎵 **Toca música** | "Toca Highway to Hell" toca direto no Spotify, sem senha; a ilha mostra a capa e o nome do que está tocando |
 | 🧠 **Lembra** | Guarda o que você pede em notas que o Obsidian abre, com um cérebro navegável que liga pessoas, projetos e conversas |
 | 📄 **Lê seus documentos** | `.txt`, `.md`, `.csv`, `.pdf` e `.docx` de Documentos, Área de Trabalho e Downloads |
 | 🔊 **Fala do seu jeito** | 11 opções de voz, todas locais, incluindo uma mistura que você ajusta |
@@ -40,6 +41,8 @@ Cada etapa aparece na tela: ouvir, entender, fazer e responder.
 As ondas acompanham a cor escolhida, em qualquer um dos quatro temas.
 
 ![Os quatro temas](docs/temas.png)
+
+![Música na ilha](docs/musica.png)
 
 ## Instalação
 
@@ -257,7 +260,7 @@ O Jarvis pode usar o [Claude Code](https://claude.com/claude-code) instalado no 
 - O áudio é analisado na memória do computador e nunca é gravado. Fica guardado o que você pede para lembrar e, só se você ligar essa opção, o texto das conversas.
 - Memória e conversas são texto comum, sem criptografia. Pedir para esquecer uma lembrança não apaga conversas que falem dela. O Jarvis recusa o que parece senha ou número de cartão, mas esse filtro não pega tudo.
 - As lembranças ajudam o modelo local a responder. Se ele tentar pôr em uma busca algo da memória que você não disse na conversa, a busca usa só a sua frase.
-- Só o termo pesquisado vai para um buscador (Brave, Bing, Google ou Yahoo) e só a cidade vai para o Open-Meteo. Das cotações, sai apenas o nome da moeda. O conteúdo dos arquivos não sai do computador, a não ser que você deixe o Claude lê-los.
+- Só o termo pesquisado vai para um buscador (Brave, Bing, Google ou Yahoo) e só a cidade vai para o Open-Meteo. Das cotações, sai apenas o nome da moeda; das músicas, o nome pedido, para o Bing e o Yahoo. O conteúdo dos arquivos não sai do computador, a não ser que você deixe o Claude lê-los.
 - A **localização** vem desligada. Ligada, a posição do Windows é arredondada para cerca de 1 km e enviada ao Open-Meteo e ao Nominatim (OpenStreetMap), para achar o clima e o nome da cidade. Ela não é gravada, mas o nome da cidade pode aparecer em uma conversa guardada.
 - Com o Claude ligado, as perguntas enviadas a ele ficam no histórico do Claude Code, em `.claude\projects` na sua pasta de usuário, mesmo com "Guardar as conversas" desligado.
 - Ele não apaga os seus arquivos nem executa comandos livres. Desligar e reiniciar pedem confirmação por voz.
@@ -304,6 +307,7 @@ docs/                         imagens
 | `grafo.py` / `cerebro.py` | Nós e ligações / mapa na tela |
 | `motor.py` | Ollama e faster-whisper |
 | `vozes.py` | Kokoro, misturas e Piper |
+| `tocando.py` | O que está tocando, segundo o Windows, e tocar no Spotify |
 | `cotacoes.py` / `localizacao.py` / `claude.py` | Moedas / posição do Windows / Claude |
 | `fontes.py` | Confere os números e escolhe a fonte |
 | `desempenho.py` | Uso do processador e da placa de vídeo |
@@ -340,6 +344,7 @@ Os testes usam preferências e memória temporárias, e as ações no computador
 - "Hey Jarvis" precisa do H soprado, quase "rei Jarvis".
 - Headsets com redução de ruído podem abafar as palmas. Use "Calibrar palmas".
 - Na RX 580, o modelo às vezes devolveu texto sem sentido ou erro 500, e uma vez ficou cerca de 2 minutos parado antes de responder. Há uma proteção em `assistente.py`, mas a causa não foi confirmada.
+- Tocar direto funciona com faixas e com o Spotify instalado. Estilos, playlists e faixas não encontradas abrem uma busca no YouTube.
 - A localização de um computador sem GPS é aproximada; o Jarvis diz a margem de erro.
 
 ## Código aberto

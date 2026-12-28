@@ -75,7 +75,7 @@ CASOS = [
     ("que tempo bom", None), ("clima ontem em São Paulo", CLIMA, "sao paulo", "ontem"), ("qual a hora em Nova York", "hora_em", "nova york"),
     ("que dia da semana é amanhã", "quando_e", "amanha"), ("que dia é o natal", "quando_e", "natal"), ("quantos dias faltam para o ano novo?", "quando_e", "ano novo"),
     ("dolar pra real", CAMBIO, "dolar", "1.0"), ("quanto custa um dólar", CAMBIO, "dolar", "1.0"), ("quanto custa uma geladeira", WEB), ("o dólar vai subir?", None),
-    ("abre o youtube e pesquisa gatos", "buscar_em", "youtube", "gatos"), ("toca Legião Urbana", "buscar_em", "youtube", "legiao urbana"), ("quero ouvir música", "escolher_musica"),
+    ("abre o youtube e pesquisa gatos", "buscar_em", "youtube", "gatos"), ("toca Legião Urbana", "tocar_musica", "legiao urbana"), ("quero ouvir música", "escolher_musica"),
     ("abre aí o steam", "abrir", "o steam"), ("quero abrir o discord", "abrir", "o discord"), ("abre github.com", "abrir", "github.com"), ("próximo vídeo", "musica", "proxima"),
     ("desliga o som", "volume", "mudo"), ("desliga a luz", "nao_sei_fazer"), ("aumenta o brilho da tela", "nao_sei_fazer"), ("manda mensagem pra Ana", "nao_sei_fazer"), ("reinicia", "computador"),
     ("quanto é 15% de 200", "calcular", "30.0"), ("quanto é 7 vezes 8", "calcular", "56.0"), ("quanto é 2 + 3 x 4", "calcular", "14.0"), ("1.500 dividido por 4", "calcular", "375.0"), ("quanto é 10 dividido por 0", None),
@@ -87,7 +87,7 @@ CASOS = [
     ("tá fazendo quantos graus em Brasília", CLIMA, "brasilia", "hoje"), ("o ar condicionado está frio", None), ("estou com frio", PAPO, "frio"), ("dólar canadense", CAMBIO, "dolar canadense", "1.0"),
     ("quanto é a metade de 90", "calcular", "45.0"), ("raiz quadrada de 81", "calcular", "9.0"), ("quanto é 2,5 vezes 4", "calcular", "10.0"), ("fala mais alto", "volume"), ("fala mais baixo", "volume"),
     ("abaixa essa música", "volume"), ("tira a música", "musica", "pausar"), ("troca de música", "musica", "proxima"), ("fecha o jarvis", "fechar", "jarvis"), ("desliga o Jarvis", "fechar", "jarvis"),
-    ("toca uma música do Djavan", "buscar_em", "youtube", "djavan"), ("não toca música", None), ("resultado do jogo do Flamengo", WEB), ("qual o nome do presidente dos Estados Unidos", WEB),
+    ("toca uma música do Djavan", "tocar_musica", "djavan"), ("não toca música", None), ("resultado do jogo do Flamengo", WEB), ("qual o nome do presidente dos Estados Unidos", WEB),
     ("abrir empresa é difícil?", None), ("quem te criou?", PAPO, "criador"), ("escreve um poema", None), ("pode parar", PAPO, "quieto"),
     # conversa
     ("oi", PAPO, "oi"), ("Oi, Jarvis!", PAPO, "oi"), ("e aí", PAPO, "oi"), ("bom dia, tudo bem?", PAPO, "tudo bem"), ("como você está?", PAPO, "tudo bem"), ("tá aí?", PAPO, "presente"), ("Jarvis?", PAPO, "presente"),
@@ -101,14 +101,17 @@ CASOS = [
     # música
     ("bota um sonzinho aí", "escolher_musica"), ("toca alguma coisa", "escolher_musica"), ("bota uma música pra tocar", "escolher_musica"), ("quero música", "escolher_musica"), ("solta o som", "escolher_musica"),
     ("quero ouvir um rock", "buscar_em", "youtube", "rock"), ("põe um sertanejo", "buscar_em", "youtube", "sertanejo"), ("coloca uma playlist de estudo", "buscar_em", "youtube", "playlist de estudo"),
-    ("coloca uma música do Djavan", "buscar_em", "youtube", "djavan"), ("quero uma música calma", "buscar_em", "youtube", "musica calma"), ("põe pra tocar Coldplay", "buscar_em", "youtube", "coldplay"),
+    ("coloca uma música do Djavan", "tocar_musica", "djavan"), ("quero uma música calma", "buscar_em", "youtube", "musica calma"), ("põe pra tocar Coldplay", "tocar_musica", "coldplay"),
     ("coloca o celular pra carregar", None), ("quero uma pizza", None), ("toca violão", None), ("bota a mesa", None), ("coloca na lista comprar pão", None),
     # conversa, segunda leva
     ("fala meu querido", PAPO, "oi"), ("opa, beleza?", PAPO, "oi"), ("tô de boa", PAPO, "tudo bem comigo"), ("brigadão", PAPO, "obrigado"), ("valeu demais", PAPO, "obrigado"), ("não, obrigado", PAPO, "tchau"), ("boa noite, até amanhã", PAPO, "tchau"),
     ("vou dormir", PAPO, "cansado"), ("não foi isso que eu falei", PAPO, "errado"), ("tô com muito tédio", PAPO, "tedio"), ("tô nervoso com a prova", PAPO, "triste"), ("hoje foi um dia difícil", PAPO, "triste"), ("sabe alguma piada?", PAPO, "piada"),
     ("me fala algo interessante", PAPO, "curiosidade"), ("me dá um número de 1 a 100", PAPO, "numero", "1", "100"), ("qual sua cor favorita?", PAPO, "gosto"), ("kkkk", PAPO, "riso"), ("sério?", PAPO, "serio"), ("posso te fazer uma pergunta?", PAPO, "pode perguntar"),
     ("desculpa, não ouvi", "repetir"), ("o quê?", "repetir"), ("bota um som pra gente", "escolher_musica"), ("mete um som aí", "escolher_musica"), ("liga uma música", "escolher_musica"), ("música", "escolher_musica"),
-    ("toca uma do Zeca Pagodinho", "buscar_em", "youtube", "zeca pagodinho"), ("bota aquela do Raça Negra", "buscar_em", "youtube", "raca negra"), ("quero ouvir alguma coisa animada", "buscar_em", "youtube", "musica animada"), ("coloca um pagodinho", "buscar_em", "youtube", "pagodinho"),
+    ("toca Highway to Hell no Spotify", "tocar_musica", "highway to hell"), ("toca Coldplay no youtube", "buscar_em", "youtube", "coldplay"),
+    ("que música é essa?", "que_musica"), ("qual o nome dessa música?", "que_musica"), ("o que está tocando?", "que_musica"), ("que música está tocando agora?", "que_musica"),
+    ("quem canta essa música?", "que_musica"), ("que som é esse?", "que_musica"), ("qual é essa música?", "que_musica"),
+    ("toca uma do Zeca Pagodinho", "tocar_musica", "zeca pagodinho"), ("bota aquela do Raça Negra", "tocar_musica", "raca negra"), ("quero ouvir alguma coisa animada", "buscar_em", "youtube", "musica animada"), ("coloca um pagodinho", "buscar_em", "youtube", "pagodinho"),
     ("para de tocar", "musica", "pausar"), ("oi, você tá aí?", PAPO, "presente"), ("tudo sim, e você?", PAPO, "tudo bem comigo"), ("vou sair que horas", None), ("liga a luz", "nao_sei_fazer"), ("por que o céu é azul", None), ("tenho uma dúvida sobre matemática", None),
 ]
 erros = 0
@@ -163,6 +166,7 @@ confere("desiste da pergunta", [f.entender.desistiu(x) for x in ("deixa pra lá"
 import assistente  # noqa: E402
 
 abertos = []
+f.tocando.tem_spotify = lambda: False
 f.webbrowser.open = abertos.append
 f.achar_lugar = lambda nome: {"name": nome, "country_code": "BR"}
 f._tempo = lambda lugar, dia: f"tempo em {lugar['name']} {dia}"

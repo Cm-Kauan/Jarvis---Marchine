@@ -20,7 +20,7 @@ PADRAO = {
     "desempenho": "equilibrado", "liberar_em_jogos": True,
     "tema": "preto", "cor_livre": "", "tamanho": 100, "lado": "centro", "borda": "topo", "opacidade": 100,
     "ilha_minima": False, "animacoes": True, "sons": True,
-    "tela_aberta": True, "ondas_da_cor": True,  # ondas_da_cor: seguem a cor da interface; senão, valem as de baixo
+    "musica_na_ilha": True, "tela_aberta": True, "ondas_da_cor": True,  # ondas_da_cor: seguem a cor da interface; senão, valem as de baixo
     "cores_ondas": {"principal": "#2f74ff", "secundaria": "#7b3dff", "luz": "#dfe9ff", "erro": "#ff4a3d"},
     "memoria": True, "cofre": "",  # vazio = Documentos\\Jarvis
     "mistura": {"pf_dora": 50, "pm_alex": 50, "pm_santa": 0},

@@ -204,6 +204,16 @@ claude._indisponivel_ate, a.descansando = time.monotonic() + 60, False
 a._carregar_em_fila(True)
 a.descansar()
 confere("sem o Claude, entra e depois sai", carregou, ["30m", 0])
+soltou = []
+a.ouvido = type("Falso", (), {"pronto": True, "soltar": lambda self: soltou.append(1)})()
+for modo, parado in (("equilibrado", 200), ("rapido", 400), ("equilibrado", 400)):
+    a.pref, a.descansando, a.usado = prefs | {"desempenho": modo, "liberar_em_jogos": False}, False, time.monotonic() - parado
+    a._talvez_descansar()
+    time.sleep(0.1)
+    confere(f"ouvido sai da memória: {modo}, {parado} s parado", len(soltou), int(modo == "equilibrado" and parado == 400))
+import ouvido  # noqa: E402
+
+confere("só letras latinas", [ouvido._estrangeiro(x) for x in (" ção", "ü", "25%", "<blk>", "да", "λ", "<unk>")], [False] * 4 + [True] * 3)
 import ddgs  # noqa: E402
 
 ddgs.DDGS = lambda **k: type("D", (), {"text": lambda *a, **k: [{"title": "T", "body": "B 26", "href": "https://www.x.com/1"}]})()

@@ -1,8 +1,6 @@
 # O que o Jarvis usa direto. As versões exatas de tudo ficam em requirements.lock.
-ctranslate2==4.7.1
 ddgs==9.16.1
 espeakng-loader
-faster-whisper==1.2.1
 httpx==0.28.1
 misaki==0.9.4
 numpy==2.2.6

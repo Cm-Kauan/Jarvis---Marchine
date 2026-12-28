@@ -64,7 +64,7 @@ Não precisa de conta, de administrador, nem de ter Python instalado. O que ser�
 |---|---|
 | Bibliotecas | 0,7 GB |
 | Modelo de linguagem (`qwen3.5:4b`) | 3,1 GB |
-| Voz (ouvir e falar) | 0,8 GB |
+| Voz (ouvir e falar) | 1 GB |
 | [Ollama](https://ollama.com), que roda o modelo | 3,7 GB, dos quais até 3,6 GB são de placas de vídeo que você pode não ter |
 
 > Testado em **um único computador**: Windows 11, Ryzen 5 5500, 16 GB de RAM e RX 580 de 8 GB. A instalação das bibliotecas foi repetida do zero em uma pasta limpa, mas o instalador inteiro ainda não rodou em outra máquina. Se algo falhar, [abra uma issue](https://github.com/Cm-Kauan/Jarvis---Marchine/issues).
@@ -300,7 +300,7 @@ Em Configurações > Geral, **Desempenho** define quanto o Jarvis segura:
 | Equilibrado (padrão) | após 30 minutos parado |
 | Rápido | só ao pausar ou em tela cheia |
 
-Medido no computador acima: parado e descansado, 0,2% do processador e cerca de 220 MB de RAM. Com o Claude ligado, o modelo local de 3,3 GB fica fora da memória. Para ouvir, o Jarvis usa os núcleos físicos (até 8) por uns 2 segundos, menos no modo econômico.
+Medido no computador acima: parado e descansado, 0,2% do processador e cerca de 220 MB de RAM. Com o Claude ligado, o modelo local de 3,3 GB fica fora da memória. Entender uma frase leva cerca de 0,3 segundo. O modelo de ouvir ocupa uns 700 MB de RAM durante a conversa e sai da memória 5 minutos depois, menos no modo rápido. Voltar leva uns 3 segundos, ou até 9 se os modelos estiverem em um HD, e isso acontece enquanto você fala.
 
 ## Organização
 
@@ -327,7 +327,7 @@ docs/                         imagens
 | `ferramentas.py` | Comandos: clima, internet, arquivos, memória e computador |
 | `memoria.py` / `conversas.py` | Lembranças / conversas guardadas, em Markdown |
 | `grafo.py` / `cerebro.py` | Nós e ligações / mapa na tela |
-| `motor.py` | Ollama e faster-whisper |
+| `motor.py` / `ouvido.py` | Ollama / transcrição da fala com o Parakeet |
 | `vozes.py` | Kokoro, misturas e Piper |
 | `tocando.py` | O que está tocando, segundo o Windows, e tocar no Spotify |
 | `whatsapp.py` | Contatos, envio com confirmação e avisos de mensagem |
@@ -386,4 +386,4 @@ O Jarvis é de todo mundo. **Use, copie, mude, distribua ou venda o código como
 
 ## Créditos
 
-[OpenJarvis](https://github.com/open-jarvis/OpenJarvis) (base das primeiras versões), [Ollama](https://ollama.com), [Qwen](https://ollama.com/library/qwen3.5), [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), [openWakeWord](https://github.com/dscripka/openWakeWord) (modelos prontos com licença não comercial, CC BY-NC-SA 4.0), [Piper](https://huggingface.co/rhasspy/piper-voices) (vozes Faber, Cadu e Jeff em CC0; Edresson em CC BY 4.0, do [TTS-Portuguese Corpus](https://github.com/Edresson/TTS-Portuguese-Corpus)), [Open-Meteo](https://open-meteo.com), [AwesomeAPI](https://docs.awesomeapi.com.br), Banco Central do Brasil, [Nominatim](https://nominatim.org) (dados © colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright)) e PySide6.
+[OpenJarvis](https://github.com/open-jarvis/OpenJarvis) (base das primeiras versões), [Ollama](https://ollama.com), [Qwen](https://ollama.com/library/qwen3.5), [Parakeet TDT 0.6b v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), da NVIDIA (CC BY 4.0, [convertido para ONNX em int8](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) por istupakov), [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), [openWakeWord](https://github.com/dscripka/openWakeWord) (modelos prontos com licença não comercial, CC BY-NC-SA 4.0), [Piper](https://huggingface.co/rhasspy/piper-voices) (vozes Faber, Cadu e Jeff em CC0; Edresson em CC BY 4.0, do [TTS-Portuguese Corpus](https://github.com/Edresson/TTS-Portuguese-Corpus)), [Open-Meteo](https://open-meteo.com), [AwesomeAPI](https://docs.awesomeapi.com.br), Banco Central do Brasil, [Nominatim](https://nominatim.org) (dados © colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright)) e PySide6.

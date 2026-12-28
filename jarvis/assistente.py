@@ -29,6 +29,7 @@ import fontes
 import localizacao
 import memoria
 import motor
+import ouvido
 import preferencias
 import whatsapp
 from chamada import PEDACO, DetectorChamada
@@ -61,6 +62,7 @@ MAX_MENSAGENS = 12     # lembrança recente da conversa
 ESPERA_FALA = 6.0      # segundos aguardando você começar a falar
 FIM_DA_FALA = 1.3      # segundos de silêncio que encerram a sua fala
 FALA_MAXIMA = 30.0
+OUVIDO_PARADO = 300.0  # segundos até o ouvido sair da memória; voltar leva uns 3, ou até 9 de um HD
 CONVERSA_DIGITADA = 300  # segundos em que o texto digitado continua a mesma conversa
 FIM_DE_FRASE = re.compile(r"(?<=[.!?…])\s+")
 PAUSA = re.compile(r"(?<=[,;:])\s+")
@@ -168,7 +170,7 @@ class Assistente(threading.Thread):
         if chave.startswith("claude"):
             threading.Thread(target=claude.chat.fechar, daemon=True).start()  # reabre com a escolha nova
         if chave == "desempenho" and hasattr(self, "ouvido"):
-            self.ouvido.threads, self.sintetizador.threads = desempenho.threads_para_ouvir(self.pref), desempenho.threads(self.pref)
+            self.ouvido.threads = self.sintetizador.threads = desempenho.threads(self.pref)
             self.ouvido.soltar()
             self.sintetizador.soltar()
             if not self.descansando and self.usou_local:
@@ -226,7 +228,7 @@ class Assistente(threading.Thread):
         if not claude.pronto():  # com o Claude, o Ollama só abre se ele falhar
             self._esperar_ollama()
         nucleos = desempenho.threads(self.pref)
-        self.ouvido, self.sintetizador = motor.Ouvido(desempenho.threads_para_ouvir(self.pref)), Sintetizador(nucleos)
+        self.ouvido, self.sintetizador = ouvido.Ouvido(nucleos), Sintetizador(nucleos)
         try:
             self.sintetizar("Oi.")  # confere a voz
         except Exception:
@@ -293,6 +295,8 @@ class Assistente(threading.Thread):
         if self.descansando:
             return
         tempo = desempenho.tempo_do_modelo(self.pref)
+        if tempo != -1 and self.ouvido.pronto and time.monotonic() - self.usado > OUVIDO_PARADO:
+            threading.Thread(target=self.ouvido.soltar, daemon=True).start()
         parado = tempo != -1 and time.monotonic() - self.usado > int(tempo[:-1]) * 60
         if parado or (self.pref["liberar_em_jogos"] and desempenho.tela_cheia()):
             threading.Thread(target=self.descansar, daemon=True).start()

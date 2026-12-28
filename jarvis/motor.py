@@ -1,18 +1,14 @@
-"""Motores locais, direto nas bibliotecas: Ollama para o texto e faster-whisper para ouvir."""
+"""O modelo de linguagem local, pelo Ollama."""
 
 from __future__ import annotations
 
 import json
-import os
 import queue
 import re
 import threading
 from typing import Iterator
 
 import httpx
-import numpy as np
-
-import preferencias
 
 HOST = "http://127.0.0.1:11434"
 MODELO = "qwen3.5:4b"
@@ -20,7 +16,6 @@ CONTEXTO = 4096
 # Sem mmap, o modelo fica só na placa de vídeo: sobraram 3,6 GB a mais de RAM no teste, na mesma velocidade.
 # Os dois pedidos precisam das mesmas opções, ou o Ollama carrega o modelo de novo.
 OPCOES = {"num_ctx": CONTEXTO, "use_mmap": False}
-OUVIDO = "Systran/faster-whisper-small"
 
 
 class ErroDoModelo(RuntimeError):
@@ -93,43 +88,6 @@ def responde() -> bool:
         return httpx.get(f"{HOST}/api/version", timeout=2).status_code == 200
     except httpx.HTTPError:
         return False
-
-
-class Ouvido:
-    """Transcreve a fala. O modelo só entra na memória no primeiro uso, e pode sair dela."""
-
-    def __init__(self, threads: int) -> None:
-        self.threads = threads
-        self._modelo = None
-        self._trava = threading.Lock()
-
-    def carregar(self) -> None:
-        with self._trava:
-            self._abrir()
-
-    def _abrir(self):
-        if self._modelo is None:
-            os.environ["HF_HUB_OFFLINE"] = "1"
-            from faster_whisper import WhisperModel
-
-            self._modelo = WhisperModel(OUVIDO, device="cpu", compute_type="int8", cpu_threads=self.threads,
-                                        download_root=str(preferencias.pasta_modelos() / "huggingface" / "hub"))
-        return self._modelo
-
-    @property
-    def pronto(self) -> bool:
-        return self._modelo is not None
-
-    def soltar(self) -> None:
-        with self._trava:
-            self._modelo = None
-
-    def transcrever(self, pcm: np.ndarray) -> str:
-        """Recebe int16 em 16 kHz; nada passa pelo disco."""
-        with self._trava:
-            partes, _ = self._abrir().transcribe(pcm.astype(np.float32) / 32768, language="pt", beam_size=1,
-                                                 without_timestamps=True, condition_on_previous_text=False)
-            return " ".join(p.text.strip() for p in partes).strip()
 
 
 _FRASE = re.compile(r"(?<=[.!?…])\s+")

@@ -21,15 +21,6 @@ def threads(pref: dict) -> int:
     return max(2, round((os.cpu_count() or 4) * _modo(pref)[1] / 2 + 0.5))
 
 
-def threads_para_ouvir(pref: dict) -> int:
-    """Transcrever dura uns 2 segundos e é a maior espera da conversa: usa os núcleos físicos, menos no modo econômico."""
-    if pref["desempenho"] == "economico":
-        return threads(pref)
-    import psutil
-
-    return max(threads(pref), min(8, psutil.cpu_count(logical=False) or 2))
-
-
 def baixar_prioridade() -> None:
     """Quando o processador estiver disputado, o programa que você usa ganha."""
     k = ctypes.windll.kernel32

@@ -24,6 +24,7 @@ import httpx
 
 import cotacoes
 import conversa
+import discord
 import entender
 import localizacao
 import memoria
@@ -527,9 +528,9 @@ def enviar_mensagem(nome: str = "", texto: str = "", indireto: str = ""):
         return "pergunta", "Para quem é a mensagem?", lambda r: tentar(enviar_mensagem, r.strip(" .!?"), texto, indireto)
     if (n := whatsapp.numero(nome)) and not re.search(r"[a-z]", simples(nome)):
         return _com_contato(whatsapp.Contato(nome.strip(), n), texto, indireto)
-    achados = whatsapp.achar(nome)
+    achados = whatsapp.achar(nome) or whatsapp.procurar(nome, parar_claude)
     if not achados:
-        return "pergunta", f"Não tenho o número de {nome}. Qual é, com o DDD?", lambda r: _numero_novo(nome, r, texto, indireto)
+        return "pergunta", f"Não achei {nome} no seu WhatsApp e não tenho o número. Qual é, com o DDD?", lambda r: _numero_novo(nome, r, texto, indireto)
     if len(achados) == 1:
         return _com_contato(achados[0], texto, indireto)
     achados = achados[:5]
@@ -584,8 +585,33 @@ def _com_contato(contato, texto: str, indireto: str = ""):
 def mandar(contato, texto: str):
     como = whatsapp.enviar(contato, texto, parar_claude)
     return "fala", {"enviada": f"Enviei para {contato.nome}.",
+                    "nada": f"Não consegui abrir a conversa com {contato.nome}, ou já havia um rascunho lá. Não escrevi nada.",
                     "duvida": "Mandei, mas não consegui confirmar na tela. Dê uma olhada no WhatsApp."}.get(
         como, "Não consegui conferir a conversa, então não enviei. Se ela abriu com a mensagem escrita, é só apertar Enter.")
+
+
+def enviar_discord(nome: str = "", texto: str = "", indireto: str = ""):
+    if not nome.strip():
+        return "pergunta", "Para quem é a mensagem no Discord?", lambda r: tentar(enviar_discord, r.strip(" .!?"), texto, indireto)
+    if not texto.strip():
+        return "pergunta", f"O que eu escrevo para {nome}?", lambda r: tentar(enviar_discord, nome, r)
+    texto = " ".join((_escrever(texto) if indireto else texto).split())
+    texto = texto[:1].upper() + texto[1:]
+
+    def confirmar(resposta: str):
+        r = simples(resposta)
+        if not _SIM.match(r) or re.search(r"\b(nao|espera|calma|cancela|errad\w)\b", r):
+            return "fala", "Tudo bem, não escrevi."
+        return tentar(escrever_no_discord, nome, texto)
+
+    return "pergunta", f"No Discord, para {nome}: “{texto}” Posso escrever?", confirmar
+
+
+def escrever_no_discord(nome: str, texto: str):
+    quem = discord.preparar(nome, texto, parar_claude)
+    if not quem:
+        return "fala", f"Não consegui confirmar a conversa com {nome} no Discord, então não escrevi nada."
+    return "fala", f"Escrevi para {quem} no Discord. Confira e aperte Enter para enviar."
 
 
 def salvar_contato(nome: str = "", telefone: str = ""):
@@ -597,17 +623,19 @@ def salvar_contato(nome: str = "", telefone: str = ""):
 
 
 def ler_mensagens():
-    if not preferencias.ler()["whatsapp_avisos"]:
-        return "fala", "Eu ainda não acompanho as suas mensagens. Você pode ligar nas configurações, na página WhatsApp."
     novas = list(whatsapp.recebidas)[-5:]
-    if not novas:
-        return "fala", "Não chegou nenhuma mensagem desde que eu abri."
-    return "fala", " ".join(f"{m.de} disse: {m.texto.rstrip(' .')}." for m in novas)
+    if novas:
+        return "fala", " ".join(f"{m.de}{'' if m.app == 'WhatsApp' else f', no {m.app},'} disse: {m.texto.rstrip(' .')}." for m in novas)
+    esperando = [c for c in whatsapp.conversas(agora=True) if c.novas]
+    if not esperando:
+        return "fala", "Não vi nenhuma mensagem nova."
+    ditas = "; ".join(f"{c.nome}, {c.novas} {'nova' if c.novas == 1 else 'novas'}: {whatsapp.sem_segredo(c.previa)[:120].rstrip(' .')}" for c in esperando[:4])
+    return "fala", f"No WhatsApp: {ditas}{f'; e mais {len(esperando) - 4} conversas' if len(esperando) > 4 else ''}."
 
 
 def _a_quem_responder(nome: str):
     """A última mensagem, ou a última da pessoa dita."""
-    return next((m for m in reversed(whatsapp.recebidas) if not nome or all(p in simples(m.de).split() for p in simples(nome).split())), None)
+    return next((m for m in reversed(whatsapp.recebidas) if m.app == "WhatsApp" and m.texto != whatsapp.ESCONDIDA and (not nome or all(p in simples(m.de).split() for p in simples(nome).split()))), None)
 
 
 def responder_mensagem(nome: str = "", texto: str = "", indireto: str = ""):
@@ -655,6 +683,13 @@ def _comando_de_mensagem(texto: str) -> tuple | None:
     t = re.sub(r"^\W*(?:(?:hey |ei |oi |rei )?jarvis\W+)?(?:por favor\W+)?(?:(?:voc[eê] )?(?:pode|poderia|consegue) )?", "", texto.strip(), flags=re.I)
     t = re.sub(rf"^abr[aei]r? (?:o )?{_ZAP} e (?=mand|envi|escrev)", "", t, flags=re.I)
     verbo = r"(?:mand[ae]r?|envi[ae]r?|escrev[ae]r?)"
+    if re.match(verbo, t, re.I) and (m := re.search(r"\s(?:no|pelo) discord\b", t, re.I)):
+        t = t[:m.start()] + t[m.end():]
+        achado = _comando_de_mensagem(t) if not re.search(r"\bdiscord\b", t, re.I) else None
+        if achado and achado[0] is enviar_mensagem:
+            return _pedido(enviar_discord, *achado[1:])
+        m = re.match(rf"{verbo} (.+) {_PARA} (.{{2,40}}?)[.!]?$", t, re.I | re.S)
+        return _pedido(enviar_discord, m.group(2).strip(), m.group(1).strip(), "") if m else None
     casa = lambda padrao: re.match(padrao, t, re.I | re.S)  # noqa: E731
     if m := casa(rf"{verbo} (?:uma |um |a |o )?(?:mensagem|msg|recado|{_ZAP})(?: (?:no|pelo) {_ZAP})?(?:$|\W*(?:{_PARA} (.+))?$)"):
         return _pedido(enviar_mensagem, *(_nome_e_texto(m.group(1)) if m.group(1) else ("", "", "")))
@@ -1199,6 +1234,7 @@ TAREFAS = {
     "ver_tarefas": ("memoria", "Vendo suas tarefas…", "memoria"), "concluir_tarefa": ("memoria", "Concluindo a tarefa…", "memoria"),
     "consultar_memoria": ("memoria", "Procurando na memória…", "memoria"), "esquecer": ("memoria", "Procurando na memória…", "memoria"),
     "enviar_mensagem": ("mensagem", "Preparando a mensagem…", "whatsapp"), "mandar": ("mensagem", "Enviando pelo WhatsApp…", "whatsapp"),
+    "enviar_discord": ("mensagem", "Preparando a mensagem…", "discord"), "escrever_no_discord": ("mensagem", "Escrevendo no Discord…", "discord"),
     "responder_mensagem": ("mensagem", "Preparando a resposta…", "whatsapp"), "sugerir_resposta": ("mensagem", "Pensando na resposta…", "whatsapp"),
     "ler_mensagens": ("mensagem", "Vendo as mensagens…", "whatsapp"), "salvar_contato": ("mensagem", "Guardando o contato…", ""),
     "abrir_memoria": ("memoria", "Abrindo a memória…", "memoria"),

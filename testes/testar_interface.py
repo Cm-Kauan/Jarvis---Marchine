@@ -21,6 +21,7 @@ import painel  # noqa: E402
 import vozes  # noqa: E402
 
 app = QApplication(sys.argv)
+painel.whatsapp.aplicativos_com_avisos = lambda: {"Discord", "Outlook", "Nubank"}
 painel.atalhos.inicia_com_windows = lambda: False  # o padrão, e não o deste computador
 fotos = {}
 

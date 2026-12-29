@@ -328,7 +328,7 @@ class Painel(QWidget):
         for i, (nome, desenho, pagina) in enumerate((
                 ("Voz", "ondas", self._voz()), ("Memória", "memoria", PaginaMemoria(self)), ("Cérebro", "internet", self._cerebro()),
                 ("Aparência", "abrir", self._aparencia()), ("Chamada", "palmas", self._chamada()), ("Claude", "pensando", self._claude()),
-                ("Permissões", "cadeado", self._permissoes()), ("Geral", "engrenagem", self._geral()), ("WhatsApp", "mensagem", self._whatsapp()))):
+                ("Permissões", "cadeado", self._permissoes()), ("Geral", "engrenagem", self._geral()), ("Aplicativos", "mensagem", self._whatsapp()))):
             aba = Aba(nome, desenho, self)
             aba.setChecked(i == 0)
             aba.clicked.connect(lambda _, n=i: self.ir(n))
@@ -722,7 +722,7 @@ class Painel(QWidget):
 
     def _whatsapp(self) -> QWidget:
         w, v = self._pagina()
-        v.addLayout(self._chave("Usar o WhatsApp", "Pelo aplicativo do Windows. Toda mensagem é confirmada antes", "whatsapp"))
+        v.addLayout(self._chave("Usar o WhatsApp", "Acha a pessoa pelo nome e envia. Toda mensagem é confirmada antes", "whatsapp"))
         linha = QHBoxLayout()
         self.aviso_contatos = self._nota("")
         self._contar_contatos()
@@ -731,7 +731,7 @@ class Painel(QWidget):
         linha.addWidget(self.aviso_contatos, 1)
         linha.addWidget(trazer)
         v.addLayout(linha)
-        v.addLayout(self._chave("Avisar quando chegar mensagem", "Lê só os avisos do WhatsApp no Windows; nada é gravado", "whatsapp_avisos"))
+        v.addLayout(self._chave("Avisar quando chegar mensagem", "Lê só os avisos do Windows; nada é gravado", "whatsapp_avisos"))
         v.addLayout(self._chave("Ler a mensagem em voz alta", "Quem estiver perto também vai ouvir", "whatsapp_falar"))
         if not whatsapp.acesso_aos_avisos():
             v.addWidget(self._nota("O Windows não está deixando ler os avisos. Libere em Configurações do Windows > Privacidade e segurança > Notificações."))
@@ -743,13 +743,37 @@ class Painel(QWidget):
         estilo.editingFinished.connect(lambda: self._salvar("whatsapp_estilo", estilo.text().strip()))
         v.addWidget(estilo)
         v.addWidget(self._nota("Diga “o que eu respondo?” para uma sugestão nesse estilo. Só nesse caso a mensagem recebida vai para o Claude."))
+        v.addLayout(self._chave("Usar o Discord", "Abre a conversa e escreve; o Enter é seu", "discord"))
+        v.addWidget(QLabel("Avisos de outros aplicativos"))
+        v.addLayout(self._avisos_de_aplicativos())
+        v.addWidget(self._nota("O Jarvis só vê o que os aplicativos mostram na tela ou nos avisos. Ele nunca lê bancos, carteiras, gerenciadores de senha "
+                               "nem mensagens com códigos, e não abre os arquivos nem a conta de nenhum aplicativo."))
         v.addStretch()
         return self._rolavel(w)
+
+    def _avisos_de_aplicativos(self) -> QGridLayout:
+        """Um botão por aplicativo que já mostrou avisos. Só o ligado é lido."""
+        grade = QGridLayout()
+        grade.setSpacing(6)
+        nomes = sorted(whatsapp.aplicativos_com_avisos() | {"Discord"} | set(self.p["avisos_apps"]) - {""}, key=str.lower)
+
+        def trocar(nome: str, ligado: bool) -> None:
+            self._salvar("avisos_apps", sorted(set(self.p["avisos_apps"]) - {nome} | ({nome} if ligado else set())))
+
+        for i, nome in enumerate(n for n in nomes if n != "WhatsApp" and whatsapp.permitido(n)):
+            b = QPushButton(nome if len(nome) <= 20 else nome[:19] + "…")
+            b.setObjectName("miudo")
+            b.setCheckable(True)
+            b.setChecked(nome in self.p["avisos_apps"])
+            b.setAccessibleName(f"Avisos de {nome}")
+            b.toggled.connect(lambda ligado, n=nome: trocar(n, ligado))
+            grade.addWidget(b, i // 3, i % 3)
+        return grade
 
     def _contar_contatos(self) -> None:
         n = len(whatsapp.contatos())
         self.aviso_contatos.setText(f"{n} {'contato' if n == 1 else 'contatos'}. Aceita a agenda exportada do celular ou do Google, em .vcf ou .csv." if n
-                                    else "Nenhum contato ainda. Importe a agenda do celular ou do Google, em .vcf ou .csv.")
+                                    else "Opcional: ele já procura pelo nome no WhatsApp. Se quiser, importe a agenda em .vcf ou .csv.")
 
     def _importar_contatos(self) -> None:
         caminho, _ = QFileDialog.getOpenFileName(self.window(), "Escolha a agenda exportada", "", "Contatos (*.vcf *.csv)")

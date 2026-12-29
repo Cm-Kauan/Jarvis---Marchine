@@ -192,7 +192,8 @@ class Assistente(threading.Thread):
         self.tarefa = "mensagem"
         efeitos.tocar("aviso", esperar=True)
         texto = mensagem.texto if len(mensagem.texto) <= 160 else mensagem.texto[:157] + "…"
-        self.avisar("mensagem", f"{mensagem.de}: {texto}", "mensagem")
+        origem = "" if mensagem.app == "WhatsApp" else f" ({mensagem.app})"
+        self.avisar("mensagem", f"{mensagem.de}{origem}: {texto}", "mensagem")
         if self.pref["whatsapp_falar"]:
             self.falar(f"Mensagem de {mensagem.de}: {texto}")
         else:

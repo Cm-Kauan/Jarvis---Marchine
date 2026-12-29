@@ -9,6 +9,7 @@ from pathlib import Path
 
 DADOS = Path(os.environ["LOCALAPPDATA"]) / "AssistenteVoz"
 ARQUIVO = DADOS / "preferencias.json"
+NO_SSD = DADOS / "modelos"
 
 PADRAO = {
     "voz": "pf_dora", "velocidade": 1.0, "tom": 1.0,
@@ -37,6 +38,13 @@ def pasta_modelos() -> Path:
         return Path(escolhida)
     no_d = Path(r"D:\OpenJarvis")
     return no_d if no_d.exists() else DADOS / "modelos"
+
+
+def pasta_modelo(nome: str) -> Path:
+    """Onde está este modelo: o que já estiver na pasta de dados, que costuma ser o SSD, vem primeiro."""
+    if not os.environ.get("JARVIS_MODELOS") and (NO_SSD / nome).is_dir():
+        return NO_SSD / nome
+    return pasta_modelos() / nome
 
 
 def ler() -> dict:

@@ -12,7 +12,7 @@ import onnxruntime as ort
 
 import preferencias
 
-PASTA = preferencias.pasta_modelos() / "wakeword"
+PASTA = preferencias.pasta_modelo("wakeword")
 PEDACO = 1280  # 80 ms
 
 

@@ -240,6 +240,27 @@ def uma_vez(instrucao: str, texto: str) -> str:
     return saida.strip()
 
 
+def ver_imagem(instrucao: str, texto: str, jpeg: str) -> str:
+    """Uma pergunta sobre uma imagem, fora do chat e sem nenhuma ferramenta."""
+    processo = _abrir(["--no-session-persistence", "--tools", "", "--system-prompt", instrucao, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"])
+    conteudo = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": jpeg}}, {"type": "text", "text": texto}]
+    try:
+        saida, _ = processo.communicate(json.dumps({"type": "user", "message": {"role": "user", "content": conteudo}}, ensure_ascii=False) + "\n", timeout=60)
+    except subprocess.TimeoutExpired:
+        processo.kill()
+        raise ErroClaude("O Claude demorou demais para responder.") from None
+    for linha in reversed(saida.splitlines()):
+        try:
+            e = json.loads(linha)
+        except ValueError:
+            continue
+        if e.get("type") == "result":
+            if e.get("is_error") or not e.get("result"):
+                break
+            return falavel(str(e["result"]))
+    raise _erro(saida[-160:] if "limit" in saida[-2000:].lower() else "sem resposta para a imagem")
+
+
 class _ChatPerdido(Exception):
     pass
 

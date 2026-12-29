@@ -25,7 +25,7 @@ POR_PASSO = 10  # símbolos seguidos sem avançar no áudio; acima disso é repe
 
 
 def pasta() -> Path:
-    return preferencias.pasta_modelos() / PASTA
+    return preferencias.pasta_modelo(PASTA)
 
 
 def instalado() -> bool:
@@ -87,7 +87,7 @@ class _Parakeet:
 
 
 class Ouvido:
-    """O modelo só entra na memória no primeiro uso, e pode sair dela: voltar leva uns 3 segundos, ou até 9 de um HD."""
+    """O modelo só entra na memória no primeiro uso, e pode sair dela: voltar leva uns 2 segundos de um SSD, ou até 9 de um HD."""
 
     def __init__(self, threads: int) -> None:
         self.threads = threads

@@ -52,7 +52,7 @@ _ARQUIVOS_KOKORO = {
 
 
 def _pasta(qual: str = "piper"):
-    return preferencias.pasta_modelos() / qual
+    return preferencias.pasta_modelo(qual)
 
 
 def instalada(codigo: str) -> bool:

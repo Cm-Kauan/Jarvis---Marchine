@@ -63,7 +63,7 @@ MAX_MENSAGENS = 12     # lembrança recente da conversa
 ESPERA_FALA = 6.0      # segundos aguardando você começar a falar
 FIM_DA_FALA = 1.3      # segundos de silêncio que encerram a sua fala
 FALA_MAXIMA = 30.0
-OUVIDO_PARADO = 300.0  # segundos até o ouvido sair da memória; voltar leva uns 3, ou até 9 de um HD
+OUVIDO_PARADO = 300.0  # segundos até o ouvido sair da memória; voltar leva uns 2 de um SSD, ou até 9 de um HD
 CONVERSA_DIGITADA = 300  # segundos em que o texto digitado continua a mesma conversa
 FIM_DE_FRASE = re.compile(r"(?<=[.!?…])\s+")
 PAUSA = re.compile(r"(?<=[,;:])\s+")
@@ -76,6 +76,31 @@ def limpar(texto: str) -> str:
     return re.sub(r"\s+", " ", texto).strip()
 
 
+class EscutaCorte(threading.Thread):
+    """Enquanto o Jarvis fala, ouve só o "Hey Jarvis", para a pessoa poder cortar a fala dele."""
+
+    def __init__(self, dono: Assistente) -> None:
+        super().__init__(name="corte", daemon=True)
+        self.dono, self.chega = dono, threading.Event()
+
+    def run(self) -> None:
+        dono = self.dono
+        try:
+            dono.nome.reiniciar()
+            # Mais exigente que o normal: numa caixa de som, a própria voz dele chega ao microfone.
+            dono.nome.limiar = max(0.5, 1 - dono.pref["sensibilidade_nome"] / 100)
+            with sd.InputStream(samplerate=TAXA, channels=1, dtype="int16", blocksize=PEDACO) as mic:
+                while not (self.chega.is_set() or dono.interrompido()):
+                    if dono.nome.processar(mic.read(PEDACO)[0][:, 0]):
+                        dono.cortar.set()
+        except Exception as erro:  # sem microfone, ele só não pode ser cortado pela voz
+            print("Escuta durante a fala:", type(erro).__name__)
+
+    def terminar(self) -> None:
+        self.chega.set()
+        self.join(2)
+
+
 class Fala:
     """Fala as frases conforme chegam, preparando a próxima enquanto toca a atual."""
 
@@ -83,6 +108,7 @@ class Fala:
         self.dono, self.texto = dono, ""
         self._frases: queue.Queue = queue.Queue()
         self._sons: queue.Queue = queue.Queue(maxsize=2)
+        self._escuta: EscutaCorte | None = None
         self._threads = [threading.Thread(target=f, daemon=True) for f in (self._preparar, self._tocar)]
         for thread in self._threads:
             thread.start()
@@ -96,6 +122,8 @@ class Fala:
         self._frases.put(None)
         for thread in self._threads:
             thread.join()
+        if self._escuta:
+            self._escuta.terminar()
 
     def _preparar(self) -> None:
         while (frase := self._frases.get()) is not None:
@@ -116,6 +144,9 @@ class Fala:
             self.dono.avisar("falando", self.texto, self.dono.tarefa)
             try:
                 if len(item[1]):
+                    if self._escuta is None and self.dono.pref["interromper"] and self.dono.pref["ouvir_nome"]:
+                        self._escuta = EscutaCorte(self.dono)
+                        self._escuta.start()
                     self.dono.tocar(item[1], 24000)
             except Exception:  # sem fone: a resposta continua na tela
                 traceback.print_exc()
@@ -132,6 +163,7 @@ class Assistente(threading.Thread):
         self.sair = threading.Event()
         self.chamar = threading.Event()   # clique na ilha
         self.parar = threading.Event()    # interrompe a conversa atual
+        self.cortar = threading.Event()   # disseram "Hey Jarvis" no meio da fala: ele para e volta a ouvir
         self.pausado = threading.Event()
         self.historico: list[dict] = []
         self.pedidos: queue.Queue = queue.Queue()  # pedidos vindos das configurações
@@ -199,6 +231,16 @@ class Assistente(threading.Thread):
             self.falar(f"Mensagem de {mensagem.de}: {texto}")
         else:
             self.parar.wait(5)
+
+    def chegou_aviso_pc(self, texto: str) -> None:
+        self.pedidos.put(("avisar_pc", (texto,)))
+
+    def avisar_pc(self, texto: str) -> None:
+        self.parar.clear()
+        self.tarefa = "computador"
+        efeitos.tocar("aviso", esperar=True)
+        self.avisar("mensagem", texto, "computador")
+        self.falar(texto)
 
     def chegou_lembrete(self, lembrete: lembretes.Lembrete) -> None:
         """Vem da vigia dos lembretes. Vale até em tela cheia e com o Jarvis pausado: foi a pessoa que marcou."""
@@ -350,7 +392,12 @@ class Assistente(threading.Thread):
                 self.avisar("dormindo", "")
                 if not self.pedidos.empty():
                     nome, dados = self.pedidos.get()
+                    self.cortar.clear()
                     getattr(self, nome)(*dados)
+                    if self.cortar.is_set():
+                        self.acordar()
+                        self.conversar()
+                        self.usado = time.monotonic()
                 elif self.esperar_chamada():
                     self.acordar()
                     self.conversar()
@@ -393,6 +440,7 @@ class Assistente(threading.Thread):
         self.parar.clear()
         self.historico.clear()
         self.continuacao = None
+        self.cortar.clear()
         while not self.interrompido():
             self.avisar("ouvindo", "Um instante…")
             efeitos.tocar("ouvindo", esperar=True)  # antes de abrir o microfone, que o captaria
@@ -410,6 +458,9 @@ class Assistente(threading.Thread):
                 self.falar(ferramentas.comando_direto(texto)[1])
                 break
             resposta = self.responder(texto, em_voz=True)
+            if self.cortar.is_set():
+                self.cortar.clear()
+                continue
             if self.interrompido():
                 break
             if self.continuacao is None:  # com uma pergunta em aberto, ainda não terminou
@@ -419,7 +470,7 @@ class Assistente(threading.Thread):
             efeitos.tocar("desligar")
 
     def interrompido(self) -> bool:
-        return self.parar.is_set() or self.sair.is_set() or self.pausado.is_set()
+        return self.parar.is_set() or self.sair.is_set() or self.pausado.is_set() or self.cortar.is_set()
 
     def ouvir(self) -> np.ndarray | None:
         """Grava na memória até você parar de falar. None se ninguém falou."""

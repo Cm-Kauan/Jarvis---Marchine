@@ -610,6 +610,7 @@ def main() -> int:
 
     def iniciar() -> None:  # importa os modelos com a ilha já na tela
         try:
+            import avisos_pc
             import ferramentas
             import lembretes
             import whatsapp
@@ -629,6 +630,7 @@ def main() -> int:
         ilha.assistente.start()
         whatsapp.Vigia(ilha.assistente.chegou_mensagem).start()
         lembretes.Vigia(ilha.assistente.chegou_lembrete).start()
+        avisos_pc.Vigia(ilha.assistente.chegou_aviso_pc).start()
 
     QTimer.singleShot(50, iniciar)
     codigo = app.exec()

@@ -20,7 +20,7 @@ DA_FERRAMENTA = {"previsao_do_tempo": "Clima", "cotacao": "Cotações", "volume"
                  "abrir": "Aplicativos", "fechar": "Aplicativos", "musica": "Música", "procurar_arquivos": "Meus arquivos",
                  "abrir_arquivo": "Meus arquivos", "anotar_tarefa": "Tarefas", "ver_tarefas": "Tarefas", "concluir_tarefa": "Tarefas",
                  "anotar_ideia": "Ideias", "onde_estou": "Localização", "definir_cidade": "Localização"}
-SEM_ASSUNTO = {"ver_agenda", "marcar_na_agenda", "gravar_na_agenda", "resumo_do_dia", "bate_papo", "repetir", "data_e_hora", "abrir_memoria", "abrir_cerebro", "esquecer", "lembrar",
+SEM_ASSUNTO = {"ver_tela", "olhar_tela", "ver_agenda", "marcar_na_agenda", "gravar_na_agenda", "resumo_do_dia", "bate_papo", "repetir", "data_e_hora", "abrir_memoria", "abrir_cerebro", "esquecer", "lembrar",
                "enviar_mensagem", "mandar", "responder_mensagem", "sugerir_resposta", "ler_mensagens", "salvar_contato"}
 PARADAS = set("""a o as os um uma uns umas de do da dos das em no na nos nas por para pra pro com sem sobre entre ate e ou mas se
 que qual quais quem quando onde como quanto quanta quantos quantas porque eu voce ele ela eles elas nos me te lhe meu minha meus minhas

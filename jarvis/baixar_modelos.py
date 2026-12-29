@@ -23,8 +23,8 @@ print("Pasta dos modelos:", PASTA)
 ouvido.baixar()
 vozes.baixar_kokoro()
 for nome, resumo in RESUMOS.items():
-    if not (PASTA / "wakeword" / nome).exists():
-        vozes.baixar_arquivo(CHAMADA + nome, PASTA / "wakeword" / nome, resumo)
+    if not (preferencias.pasta_modelo("wakeword") / nome).exists():
+        vozes.baixar_arquivo(CHAMADA + nome, preferencias.pasta_modelo("wakeword") / nome, resumo)
 if "--todas-as-vozes" in sys.argv:
     for codigo in vozes.VOZES:
         if not vozes.instalada(codigo):

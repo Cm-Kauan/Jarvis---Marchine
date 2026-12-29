@@ -29,6 +29,9 @@ O modelo de linguagem, o reconhecimento de voz e a fala rodam na sua máquina. A
 | ⏰ **Avisa na hora** | Alarmes, timers e lembretes, com data e repetição, que tocam, falam e aparecem na ilha |
 | 📅 **Organiza o dia** | No primeiro "bom dia", conta o clima, a agenda, os lembretes, as tarefas e o dólar. Lê e marca no Google Agenda |
 | 💬 **Cuida do WhatsApp** | Manda mensagem por voz, sempre confirmando antes; avisa quando chega uma, lê e sugere a resposta no seu estilo. No Discord, deixa a mensagem pronta |
+| ⚙️ **Faz rotinas** | "Modo jogo" abre os programas, ajusta o volume e toca a música que você escolheu |
+| 👁️ **Vê a tela** | "O que é esse erro?" manda uma foto ao Claude, depois do seu "sim" |
+| 🩺 **Cuida do PC** | Avisa quando o disco enche, a memória acaba, o processador trava no máximo ou a bateria está no fim |
 | 🧠 **Lembra** | Guarda o que você pede em notas que o Obsidian abre, com um cérebro navegável que liga pessoas, projetos e conversas |
 | 📄 **Lê seus documentos** | `.txt`, `.md`, `.csv`, `.pdf` e `.docx` de Documentos, Área de Trabalho e Downloads |
 | 🔊 **Fala do seu jeito** | 11 opções de voz, todas locais, incluindo uma mistura que você ajusta |
@@ -134,7 +137,7 @@ ollama pull qwen3.5:4b
 <details>
 <summary>Onde ficam os arquivos e como mudar a pasta dos modelos</summary>
 
-Os modelos de voz vão para `%LOCALAPPDATA%\AssistenteVoz\modelos` ou para `D:\OpenJarvis`, se essa pasta existir. Para escolher outro lugar, defina a variável `JARVIS_MODELOS` antes de instalar. Se puder, deixe os modelos em um SSD: de um HD antigo, a primeira resposta pode levar mais de um minuto.
+Os modelos de voz vão para `%LOCALAPPDATA%\AssistenteVoz\modelos` ou para `D:\OpenJarvis`, se essa pasta existir. O modelo que já estiver na primeira pasta é usado antes, então basta copiar para ela as pastas `parakeet` e `kokoro` para levá-las ao SSD. Para escolher outro lugar, defina a variável `JARVIS_MODELOS` antes de instalar. Se puder, deixe os modelos em um SSD: de um HD antigo, a primeira resposta pode levar mais de um minuto.
 
 O `Jarvis.exe` é compilado no seu computador a partir de `jarvis/Jarvis.cs` e não é assinado.
 
@@ -179,10 +182,12 @@ Para fechar, clique com o botão direito na ilha e escolha **Fechar assistente**
 | Alarmes e timers | "Me acorda às 7", "Timer de 10 minutos", "Quanto falta pro timer?", "Cancela o alarme" |
 | Pesquisa | "Quem é o presidente da França?" |
 | Arquivos | "Procura nos meus documentos o contrato de aluguel" |
+| Rotinas | "Cria a rotina modo jogo: abre o Discord, a Steam e coloca o volume em 40", "Modo jogo", "Quais são as minhas rotinas?" |
+| Tela | "O que é esse erro?", "Lê a tela pra mim" |
 | Computador | "Tira um print da tela", "Bloqueia o computador" |
 | Conversa | "Me conta uma piada", "Cara ou coroa", "Repete", "Deixa pra lá" |
 
-Para encerrar, diga "só isso" ou "tchau". Se ficar em silêncio, ele também encerra.
+No meio de uma resposta, diga "Hey Jarvis" para ele parar e ouvir; depois, "para" encerra. Para encerrar, diga "só isso" ou "tchau". Se ficar em silêncio, ele também encerra.
 
 ![Configurações](docs/configuracoes.png)
 
@@ -264,6 +269,10 @@ O Jarvis pode usar o [Claude Code](https://claude.com/claude-code) instalado no 
 - **Sem poderes a mais:** nesse chat o Claude só pesquisa na internet. Ele pode pedir ao Jarvis para abrir um programa, mudar o volume, ver o clima ou procurar nos documentos, e o Jarvis confere o pedido antes.
 - **O que é enviado:** o que você fala ou digita e que o Jarvis não resolve sozinho, com a data e a hora. A cidade vai junto apenas em pesquisas, se a localização estiver ligada e a pergunta falar em "perto" ou "aqui". A memória e o conteúdo dos arquivos só vão se você ligar "Deixar o Claude ler memória e arquivos".
 - Sem Claude, ou se ele falhar, o modelo local e a pesquisa comum continuam funcionando.
+
+### Ver a tela
+
+Vem desligado: ligue em Configurações > Claude. O Jarvis pergunta antes de cada foto, que é do monitor em uso, vai para o Claude e não é gravada em disco por ele. Se uma janela com título de banco, carteira ou gerenciador de senhas estiver aberta, ele não olha. O filtro usa só os títulos, então confira o que está na tela antes do "sim".
 
 ### Google Agenda
 
@@ -351,6 +360,7 @@ docs/                         imagens
 | `vozes.py` | Kokoro, misturas, Mordomo e Piper |
 | `tocando.py` | O que está tocando, segundo o Windows, e tocar no Spotify |
 | `agenda.py` | Google Agenda, pela conta do Claude |
+| `rotinas.py` / `tela.py` / `avisos_pc.py` | Rotinas / foto da tela para o Claude / avisos do computador |
 | `lembretes.py` | Alarmes, timers e lembretes: entende a hora, guarda e avisa |
 | `whatsapp.py` | Contatos, envio com confirmação e avisos de mensagem |
 | `discord.py` / `janelas.py` | Mensagem pronta no Discord / janelas e teclado do Windows |
@@ -376,6 +386,7 @@ $py = "$env:LOCALAPPDATA\AssistenteVoz\ambiente\Scripts\python.exe"
 & $py testes\testar_whatsapp.py            # contatos, confirmação e avisos, sem enviar nada
 & $py testes\testar_lembretes.py           # horas, repetição e avisos, sem tocar nada
 & $py testes\testar_agenda.py              # agenda e resumo do dia, simulados
+& $py testes\testar_rotinas.py             # rotinas, interromper, avisos do PC e tela, simulados
 & $py testes\testar_visual.py              # ondas, cores e ordem dos sons, sem tocar nada
 & $py testes\testar_interface.py            # --imagens refaz as figuras de docs/
 & $py testes\gerar_instalacao.py            # refaz as imagens do instalador, sem instalar nada
@@ -396,6 +407,7 @@ Os testes usam preferências e memória temporárias, e as ações no computador
 - No WhatsApp de verdade, achar a conversa e escrever foi testado; a tecla Enter, só simulada. No Discord, tudo foi testado com o aplicativo simulado.
 - Tocar direto funciona com faixas e com o Spotify instalado. Estilos, playlists e faixas não encontradas abrem uma busca no YouTube.
 - A localização de um computador sem GPS é aproximada; o Jarvis diz a margem de erro.
+- Interromper com "Hey Jarvis" foi testado com o microfone simulado. Com caixa de som alta, a voz do Jarvis pode atrapalhar; com fone, não.
 - Marcar na agenda e ler eventos foram testados com respostas simuladas; na conta de verdade, só a leitura de dias vazios.
 
 ## Código aberto

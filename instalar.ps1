@@ -18,6 +18,12 @@ $py = Join-Path $ambiente 'Scripts\python.exe'
 $modelo = 'qwen3.5:4b'
 # A mesma regra de jarvis/preferencias.py
 $pasta = if ($env:JARVIS_MODELOS) { $env:JARVIS_MODELOS } elseif (Test-Path 'D:\OpenJarvis') { 'D:\OpenJarvis' } else { Join-Path $dados 'modelos' }
+# O que já está na pasta de dados, que costuma ser o SSD, vale antes do que está em $pasta
+function Get-PastaModelo([string]$nome) {
+    $noSsd = Join-Path $dados "modelos\$nome"
+    if (-not $env:JARVIS_MODELOS -and (Test-Path $noSsd)) { return $noSsd }
+    return Join-Path $pasta $nome
+}
 $falta = New-Object System.Collections.Generic.List[string]
 
 function Show-Passo([string]$nome, [bool]$pronto) {
@@ -57,7 +63,7 @@ function Test-Modelo {
 }
 function Test-Modelos {
     foreach ($a in 'wakeword\hey_jarvis_v0.1.onnx', 'wakeword\embedding_model.onnx', 'wakeword\melspectrogram.onnx', 'kokoro\model.onnx', 'kokoro\tokenizer.json', 'kokoro\pm_santa.bin', 'parakeet\encoder-model.int8.onnx', 'parakeet\decoder_joint-model.int8.onnx', 'parakeet\nemo128.onnx', 'parakeet\vocab.txt') {
-        if (-not (Test-Path (Join-Path $pasta $a))) { return $false }
+        if (-not (Test-Path (Join-Path (Get-PastaModelo (Split-Path $a)) (Split-Path $a -Leaf)))) { return $false }
     }
     return $true
 }
@@ -100,8 +106,8 @@ if ($EnxugarOllama) {
 if ($Verificar) {
     $oll = if ($env:OLLAMA_MODELS) { $env:OLLAMA_MODELS } else { Join-Path $env:USERPROFILE '.ollama\models' }
     Write-Host "`nEspaço usado:"
-    foreach ($p in @(@('Bibliotecas', $ambiente), @('Modelo de linguagem', $oll), @('Voz: ouvir', "$pasta\parakeet"),
-                     @('Voz: falar', "$pasta\kokoro"), @('Vozes extras', "$pasta\piper"), @('Programa Ollama', "$env:LOCALAPPDATA\Programs\Ollama"))) {
+    foreach ($p in @(@('Bibliotecas', $ambiente), @('Modelo de linguagem', $oll), @('Voz: ouvir', (Get-PastaModelo 'parakeet')),
+                     @('Voz: falar', (Get-PastaModelo 'kokoro')), @('Vozes extras', (Get-PastaModelo 'piper')), @('Programa Ollama', "$env:LOCALAPPDATA\Programs\Ollama"))) {
         Write-Host ("  {0,5:N1} GB  {1}" -f (Get-Tamanho $p[1]), $p[0])
     }
     if ($gbSobra -gt 0.1) { Write-Host ("  Do Ollama, {0:N1} GB são de placas que você não tem: .\Instalar.cmd -EnxugarOllama" -f $gbSobra) }

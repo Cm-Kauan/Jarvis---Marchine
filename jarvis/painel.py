@@ -595,6 +595,7 @@ class Painel(QWidget):
         v.addLayout(self._escolha("Modelo", "O melhor gasta mais do seu limite", "claude_modelo", {"rapido": "Rápido", "melhor": "Melhor"}))
         v.addLayout(self._chave("Deixar o Claude ler memória e arquivos", "Desligado, isso fica só no modelo local", "claude_pessoal"))
         v.addLayout(self._chave("Usar o Google Agenda", "Pela conexão da sua conta do Claude; marcar sempre pede um “sim”", "agenda"))
+        v.addLayout(self._chave("Deixar ver a tela quando eu pedir", "Pergunta antes de cada foto; com banco ou senhas abertos, não olha", "ver_tela"))
         self.testar = QPushButton("Testar conexão")
         self.testar.clicked.connect(self._testar_claude)
         v.addWidget(self.testar)
@@ -711,6 +712,7 @@ class Painel(QWidget):
         w, v = self._pagina()
         v.addLayout(self._chave("Hey Jarvis", "Fale o H soprado, quase “rei Jarvis”", "ouvir_nome"))
         v.addLayout(self._regua("Sensibilidade", self.p["sensibilidade_nome"], 10, 95, lambda n: self._salvar("sensibilidade_nome", n)))
+        v.addLayout(self._chave("Interromper falando", "Diga “Hey Jarvis” no meio da resposta: ele para e ouve", "interromper"))
         v.addLayout(self._chave("Duas palmas", "Com cerca de meio segundo entre elas", "ouvir_palmas"))
         self.estado_palmas = QLabel("Calibradas para você." if self.p["palmas"] else "Ainda não calibradas neste computador.")
         self.estado_palmas.setObjectName("fraco")
@@ -814,6 +816,7 @@ class Painel(QWidget):
         v.addLayout(self._escolha("Desempenho", "", "desempenho", {"economico": "Econômico", "equilibrado": "Equilibrado", "rapido": "Rápido"}))
         v.addWidget(self._nota("Econômico libera a placa de vídeo após 2 minutos parado e Equilibrado, após 30; depois disso, a primeira "
                                "resposta demora mais. Rápido deixa tudo carregado."))
+        v.addLayout(self._chave("Avisos do computador", "Disco enchendo, memória cheia, processador preso e bateria", "avisos_pc"))
         v.addLayout(self._chave("Resumo no primeiro “bom dia”", "Clima, agenda, lembretes, tarefas e dólar", "resumo_do_dia"))
         v.addLayout(self._chave("Sair da frente em tela cheia", "Libera a placa quando há um jogo ou vídeo em tela cheia", "liberar_em_jogos"))
         rever = QPushButton("Ver a apresentação de novo")

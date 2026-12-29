@@ -20,7 +20,7 @@ PADRAO = {
     "whatsapp": False, "whatsapp_avisos": False, "whatsapp_falar": False, "whatsapp_estilo": "",  # também só com a escolha da pessoa
     "desempenho": "equilibrado", "liberar_em_jogos": True,
     "tema": "preto", "cor_livre": "", "tamanho": 100, "lado": "centro", "borda": "topo", "opacidade": 100,
-    "ilha_minima": False, "animacoes": True, "sons": True,
+    "ilha_minima": False, "animacoes": True, "sons": True, "volume_sons": 100,
     "musica_na_ilha": True, "tela_aberta": True, "ondas_da_cor": True,  # ondas_da_cor: seguem a cor da interface; senão, valem as de baixo
     "cores_ondas": {"principal": "#2f74ff", "secundaria": "#7b3dff", "luz": "#dfe9ff", "erro": "#ff4a3d"},
     "memoria": True, "cofre": "",  # vazio = Documentos\\Jarvis

@@ -5,13 +5,14 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import Property, QPointF, QPropertyAnimation, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import Property, QEasingCurve, QPointF, QPropertyAnimation, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QColorDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QScrollArea, QSizePolicy, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
 import atalhos
 import desenhos
+import efeitos
 import memoria
 import preferencias
 import temas
@@ -88,32 +89,39 @@ class Chave(QAbstractButton):
         self.setChecked(ligada)
         self.setFixedSize(40, 24)
         self.setCursor(Qt.PointingHandCursor)
-        self.cor, self._x = cor, float(ligada)
-        self._anim = QPropertyAnimation(self, b"x", self, duration=160)
+        self.cor, self._lugar = cor, float(ligada)
+        self._anim = QPropertyAnimation(self, b"lugar", self, duration=180)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self.toggled.connect(self._mover)
 
     def _mover(self, ligada: bool) -> None:
         self._anim.stop()
+        if not preferencias.ler()["animacoes"]:
+            self._gravar(float(ligada))
+            return
+        self._anim.setStartValue(self._lugar)
         self._anim.setEndValue(float(ligada))
         self._anim.start()
 
     def _ler(self) -> float:
-        return self._x
+        return self._lugar
 
     def _gravar(self, v: float) -> None:
-        self._x = v
+        self._lugar = v
         self.update()
 
-    x = Property(float, _ler, _gravar)
+    lugar = Property(float, _ler, _gravar)  # "x" já é a posição do botão no Qt: com esse nome, a chave não se mexia
 
     def paintEvent(self, _) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(self.cor if self._x > 0.5 else temas.tema(preferencias.ler())[5]))
+        x, (r0, g0, b0, _), (r1, g1, b1, _) = self._lugar, QColor(temas.tema(preferencias.ler())[5]).getRgb(), QColor(self.cor).getRgb()
+        p.setBrush(QColor(round(r0 + (r1 - r0) * x), round(g0 + (g1 - g0) * x), round(b0 + (b1 - b0) * x)))
         p.drawRoundedRect(QRectF(0, 1, 40, 22), 11, 11)
         p.setBrush(QColor("white"))
-        p.drawEllipse(QRectF(3 + 16 * self._x, 3, 18, 18))
+        estica = 5 * (1 - abs(2 * x - 1))  # a bolinha alonga no meio do caminho
+        p.drawRoundedRect(QRectF(3 + 16 * x - estica / 2, 3, 18 + estica, 18), 9, 9)
 
 
 class Aba(QPushButton):
@@ -419,7 +427,7 @@ class Painel(QWidget):
         s.valueChanged.connect(mostrar)
         s.valueChanged.connect(ao_mudar)
         nome = QLabel(texto)
-        nome.setFixedWidth(96)
+        nome.setFixedWidth(104)
         rotulo.setFixedWidth(44)
         rotulo.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         for w in (nome, s, rotulo):
@@ -500,6 +508,9 @@ class Painel(QWidget):
         v.addLayout(self._chave("Ilha mínima", "Parada, vira só um traço; o mouse abre", "ilha_minima"))
         v.addLayout(self._chave("Animações", "Desligadas, gastam menos processador", "animacoes"))
         v.addLayout(self._chave("Sons", "Avisam quando o Jarvis ouve, pensa, termina ou erra", "sons"))
+        amostra = QTimer(w, interval=250, singleShot=True)  # toca quando a régua para, para ouvir como ficou
+        amostra.timeout.connect(lambda: threading.Thread(target=efeitos.tocar, args=("concluido",), daemon=True).start())
+        v.addLayout(self._regua("Volume dos sons", self.p["volume_sons"], 0, 100, lambda n: (self._salvar("volume_sons", n), amostra.start())))
         v.addStretch()
         tudo.addWidget(self._rolavel(w), 1)
         return fora

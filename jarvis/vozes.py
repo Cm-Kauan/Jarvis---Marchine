@@ -24,6 +24,7 @@ VOZES = {
     "mix_iris": ("Íris", "feminina encorpada", {"pf_dora": 75, "pm_alex": 25}),
     "mix_davi": ("Davi", "masculina leve", {"pf_dora": 30, "pm_alex": 70}),
     "mix_leo": ("Léo", "masculina firme", {"pm_alex": 60, "pm_santa": 40}),
+    "mordomo": ("Mordomo", "grave digital", {"pm_santa": 55, "pm_alex": 45}),
     "mistura": ("Sua mistura", "você escolhe", None),
     "piper_faber": ("Faber", "masculina clara", None),
     "piper_cadu": ("Cadu", "masculina jovem", None),
@@ -107,6 +108,26 @@ def _abrir_rede(caminho, threads: int):
     opcoes.enable_cpu_mem_arena = False  # 350 MB a menos de memória, por uns 10% a mais de tempo
     opcoes.add_session_config_entry("session.intra_op.allow_spinning", "0")  # não gasta processador à toa entre frases
     return ort.InferenceSession(str(caminho), opcoes, providers=["CPUExecutionProvider"])
+
+
+def _mordomo(som: np.ndarray) -> np.ndarray:
+    """Voz original de mordomo digital: limpa e próxima, com um leve eco metálico de alto-falante embutido."""
+    if len(som) < 2:
+        return som
+    n = 1 << int(np.ceil(np.log2(len(som) + TAXA // 4)))
+    hz = np.fft.rfftfreq(n, 1 / TAXA)
+    tom = 1 / (1 + (75 / np.maximum(hz, 1)) ** 4)  # tira o ronco
+    tom *= 1 + 0.55 * np.exp(-(np.log2(np.maximum(hz, 1) / 3200) / 0.7) ** 2)  # dicção
+    tom *= 1 - 0.25 * np.exp(-(np.log2(np.maximum(hz, 1) / 420) / 0.6) ** 2)  # menos "caixa"
+    sala = np.zeros(n)
+    sala[0] = 1
+    for ms, forca in ((7.1, 0.24), (11.3, -0.16), (17.9, 0.11), (29.0, 0.07)):
+        sala[int(ms * TAXA / 1000)] += forca
+    cauda = np.arange(TAXA // 6)
+    sala[:len(cauda)] += np.random.default_rng(3).normal(0, 0.011, len(cauda)) * np.exp(-cauda / (TAXA * 0.045)) * (cauda > TAXA * 0.01)
+    novo = np.fft.irfft(np.fft.rfft(som, n) * tom * np.fft.rfft(sala), n)[:len(som) + TAXA // 8]
+    novo *= np.sqrt(np.mean(som**2)) / max(float(np.sqrt(np.mean(novo[:len(som)] ** 2))), 1e-9)
+    return novo * min(1.0, 0.97 / max(float(np.abs(novo).max()), 1e-9))
 
 
 class Kokoro:
@@ -202,9 +223,13 @@ class Sintetizador:
 
     def sintetizar(self, frase: str, pref: dict) -> np.ndarray:
         """Som em 24 kHz. O tom muda esticando o som; a velocidade compensa."""
+        mordomo = pref["voz"] == "mordomo"
+        tom, velocidade = pref["tom"] * (0.94 if mordomo else 1), pref["velocidade"] * (0.97 if mordomo else 1)
         with self._trava:
-            som, taxa = self._gerar(frase, pref, pref["velocidade"] / pref["tom"])
-        passo = pref["tom"] * taxa / TAXA
+            som, taxa = self._gerar(frase, pref, velocidade / tom)
+        passo = tom * taxa / TAXA
         if len(som) and passo != 1.0:
             som = np.interp(np.arange(0, len(som) - 1, passo), np.arange(len(som)), som)
+        if mordomo:
+            som = _mordomo(som)
         return som.astype(np.float32)

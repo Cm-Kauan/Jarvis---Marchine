@@ -226,7 +226,7 @@ Nomes de pessoas e projetos já conhecidos viram `[[links]]`. Você pode editar 
 
 ### Cérebro
 
-Diga "abre o cérebro" ou use Configurações > Cérebro. Arraste os pontos, role para aproximar, clique para ver os detalhes e busque para destacar.
+Diga "abre o cérebro" ou use Configurações > Cérebro. Suas memórias ficam dentro de um globo que gira. Arraste para girar, role para aproximar, clique para ver os detalhes e busque para destacar. Com ele aberto, o que você guardar entra voando.
 
 ![Cérebro](docs/cerebro.png)
 
@@ -326,9 +326,9 @@ docs/                         imagens
 | `entender.py` | Interpreta frases: dias, lugares, datas, contas e pedidos em sequência |
 | `ferramentas.py` | Comandos: clima, internet, arquivos, memória e computador |
 | `memoria.py` / `conversas.py` | Lembranças / conversas guardadas, em Markdown |
-| `grafo.py` / `cerebro.py` | Nós e ligações / mapa na tela |
+| `grafo.py` / `cerebro.py` | Nós e ligações / globo na tela |
 | `motor.py` / `ouvido.py` | Ollama / transcrição da fala com o Parakeet |
-| `vozes.py` | Kokoro, misturas e Piper |
+| `vozes.py` | Kokoro, misturas, Mordomo e Piper |
 | `tocando.py` | O que está tocando, segundo o Windows, e tocar no Spotify |
 | `whatsapp.py` | Contatos, envio com confirmação e avisos de mensagem |
 | `cotacoes.py` / `localizacao.py` / `claude.py` | Moedas / posição do Windows / Claude |

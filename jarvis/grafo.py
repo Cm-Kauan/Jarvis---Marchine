@@ -89,28 +89,30 @@ def montar() -> Grafo:
 
 
 class Disposicao:
-    """Nós se repelem, ligações puxam. Esfria até parar, para não gastar processador."""
+    """Nós se repelem e ligações puxam, em três dimensões. Esfria até parar."""
 
     def __init__(self, grafo: Grafo) -> None:
         n = len(grafo.nos)
-        acaso = np.random.default_rng(4)
-        angulo = np.arange(n) * 2.39996  # espiral: começa espalhado e sempre igual
-        raio = 26 * np.sqrt(np.arange(n))
-        self.pos = np.stack([raio * np.cos(angulo), raio * np.sin(angulo)], 1) + acaso.normal(0, 1, (n, 2))
-        self.vel = np.zeros((n, 2))
+        ordem = np.arange(n)
+        lugar = np.random.default_rng(4).permutation(n)  # sem isto, cada tipo se juntaria em um polo
+        altura, angulo = 1 - 2 * (lugar + 0.5) / n, lugar * 2.39996  # espalhados por igual e sempre no mesmo lugar
+        largura = np.sqrt(1 - altura**2)
+        self.pos = np.stack([largura * np.cos(angulo), altura, largura * np.sin(angulo)], 1) * (40 * np.cbrt(ordem))[:, None]
+        self.vel = np.zeros((n, 3))
         self.arestas = grafo.arestas
         grau = np.bincount(grafo.arestas.ravel(), minlength=n) if len(grafo.arestas) else np.zeros(n)
         self.forca = 1 / np.sqrt(np.maximum(1, np.minimum(grau[grafo.arestas[:, 0]], grau[grafo.arestas[:, 1]]))) if len(grafo.arestas) else np.zeros(0)
         self.calor = 1.0
-        self.preso: int | None = None  # nó que o mouse segura
 
     def passo(self) -> bool:
         """Anda um pouco; falso quando já parou."""
-        if self.calor < 0.012 and self.preso is None:
+        if self.calor < 0.03:
             return False
-        dif = self.pos[:, None] - self.pos[None]
-        dist2 = (dif**2).sum(2) + 60
-        puxao = (dif * (2600 / dist2)[..., None]).sum(1)
+        dist2 = -2 * self.pos @ self.pos.T
+        quadrado = (self.pos**2).sum(1)
+        dist2 += quadrado[:, None] + quadrado[None] + 60
+        peso = 2600 / dist2
+        puxao = self.pos * peso.sum(1)[:, None] - peso @ self.pos
         if len(self.arestas):
             a, b = self.arestas.T
             d = self.pos[b] - self.pos[a]
@@ -123,12 +125,16 @@ class Disposicao:
         rapidez = np.sqrt((self.vel**2).sum(1, keepdims=True))
         self.vel *= np.minimum(1, 26 / np.maximum(rapidez, 1e-6))
         self.vel[0] = 0  # você fica no centro
-        if self.preso is not None:
-            self.vel[self.preso] = 0
         self.pos += self.vel
         self.pos[0] = 0
-        self.calor *= 0.982
+        self.calor *= 0.965
         return True
 
-    def esquentar(self, quanto: float = 0.3) -> None:
-        self.calor = max(self.calor, quanto)
+    def esfera(self) -> np.ndarray:
+        """As posições dentro de um globo de raio 1: a ordem de distância fica, o espaço é preenchido por igual."""
+        distancia = np.linalg.norm(self.pos, axis=1)
+        lugar = np.empty(len(distancia))
+        lugar[np.argsort(distancia, kind="stable")] = np.arange(len(distancia))
+        raio = 0.34 + 0.56 * np.sqrt(lugar / max(1, len(distancia) - 1))
+        raio[0] = 0
+        return self.pos / np.maximum(distancia, 1e-6)[:, None] * raio[:, None]

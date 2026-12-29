@@ -98,6 +98,16 @@ efeitos.tocar("erro")
 efeitos.tocar("erro")
 confere("o mesmo som não toca por cima dele", placa.tocados, ["erro"])
 
+dados = efeitos.carregar("erro")[0]
+confere("volume no máximo não mexe no som", efeitos._no_volume(dados, 100) is dados)
+confere("volume baixa o som", 0 < abs(efeitos._no_volume(dados, 50).astype(int)).max() <= abs(dados.astype(int)).max() * 0.26)
+placa.tocados.clear()
+prefs["volume_sons"], efeitos._ate = 0, 0.0
+efeitos.tocar("erro")
+efeitos.repetir("pensando-loop")
+confere("volume zero não toca", (placa.tocados, efeitos._parar_loop), ([], None))
+prefs["volume_sons"] = 100
+
 
 def novo():
     efeitos._atual, efeitos._ate = "", 0.0

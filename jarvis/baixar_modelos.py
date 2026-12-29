@@ -4,18 +4,14 @@ Com --todas-as-vozes, baixa também as do Piper (63 MB cada); sem isso, elas sã
 baixadas nas configurações, quando escolhidas.
 """
 
-import os
+import shutil
 import sys
 
+import ouvido
 import preferencias
+import vozes
 
 PASTA = preferencias.pasta_modelos()
-os.environ["HF_HOME"] = str(PASTA / "huggingface")
-
-from huggingface_hub import snapshot_download  # noqa: E402
-
-import vozes  # noqa: E402
-
 CHAMADA = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/"
 RESUMOS = {
     "melspectrogram.onnx": "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f",
@@ -24,7 +20,7 @@ RESUMOS = {
 }
 
 print("Pasta dos modelos:", PASTA)
-snapshot_download("Systran/faster-whisper-small", token=False)
+ouvido.baixar()
 vozes.baixar_kokoro()
 for nome, resumo in RESUMOS.items():
     if not (PASTA / "wakeword" / nome).exists():
@@ -34,4 +30,8 @@ if "--todas-as-vozes" in sys.argv:
         if not vozes.instalada(codigo):
             print("Voz", vozes.VOZES[codigo][0])
             vozes.baixar(codigo)
+antigo = PASTA / "huggingface" / "hub" / "models--Systran--faster-whisper-small"  # o ouvido usado até a versão anterior
+if ouvido.instalado() and antigo.exists():
+    print("Removendo o motor de voz antigo")
+    shutil.rmtree(antigo, ignore_errors=True)
 print("Pronto.")

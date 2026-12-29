@@ -5,18 +5,19 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import Property, QPointF, QPropertyAnimation, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import Property, QEasingCurve, QPointF, QPropertyAnimation, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QColorDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QScrollArea, QSizePolicy, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
 import atalhos
-import cofre_chaves
 import desenhos
+import efeitos
 import memoria
 import preferencias
 import temas
 import vozes
+import whatsapp
 from cerebro import Cerebro
 from ondas_visual import Ondas
 
@@ -88,32 +89,39 @@ class Chave(QAbstractButton):
         self.setChecked(ligada)
         self.setFixedSize(40, 24)
         self.setCursor(Qt.PointingHandCursor)
-        self.cor, self._x = cor, float(ligada)
-        self._anim = QPropertyAnimation(self, b"x", self, duration=160)
+        self.cor, self._lugar = cor, float(ligada)
+        self._anim = QPropertyAnimation(self, b"lugar", self, duration=180)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self.toggled.connect(self._mover)
 
     def _mover(self, ligada: bool) -> None:
         self._anim.stop()
+        if not preferencias.ler()["animacoes"]:
+            self._gravar(float(ligada))
+            return
+        self._anim.setStartValue(self._lugar)
         self._anim.setEndValue(float(ligada))
         self._anim.start()
 
     def _ler(self) -> float:
-        return self._x
+        return self._lugar
 
     def _gravar(self, v: float) -> None:
-        self._x = v
+        self._lugar = v
         self.update()
 
-    x = Property(float, _ler, _gravar)
+    lugar = Property(float, _ler, _gravar)  # "x" já é a posição do botão no Qt: com esse nome, a chave não se mexia
 
     def paintEvent(self, _) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(self.cor if self._x > 0.5 else temas.tema(preferencias.ler())[5]))
+        x, (r0, g0, b0, _), (r1, g1, b1, _) = self._lugar, QColor(temas.tema(preferencias.ler())[5]).getRgb(), QColor(self.cor).getRgb()
+        p.setBrush(QColor(round(r0 + (r1 - r0) * x), round(g0 + (g1 - g0) * x), round(b0 + (b1 - b0) * x)))
         p.drawRoundedRect(QRectF(0, 1, 40, 22), 11, 11)
         p.setBrush(QColor("white"))
-        p.drawEllipse(QRectF(3 + 16 * self._x, 3, 18, 18))
+        estica = 5 * (1 - abs(2 * x - 1))  # a bolinha alonga no meio do caminho
+        p.drawRoundedRect(QRectF(3 + 16 * x - estica / 2, 3, 18 + estica, 18), 9, 9)
 
 
 class Aba(QPushButton):
@@ -320,7 +328,7 @@ class Painel(QWidget):
         for i, (nome, desenho, pagina) in enumerate((
                 ("Voz", "ondas", self._voz()), ("Memória", "memoria", PaginaMemoria(self)), ("Cérebro", "internet", self._cerebro()),
                 ("Aparência", "abrir", self._aparencia()), ("Chamada", "palmas", self._chamada()), ("Claude", "pensando", self._claude()),
-                ("Permissões", "cadeado", self._permissoes()), ("Geral", "engrenagem", self._geral()))):
+                ("Permissões", "cadeado", self._permissoes()), ("Geral", "engrenagem", self._geral()), ("WhatsApp", "mensagem", self._whatsapp()))):
             aba = Aba(nome, desenho, self)
             aba.setChecked(i == 0)
             aba.clicked.connect(lambda _, n=i: self.ir(n))
@@ -419,7 +427,7 @@ class Painel(QWidget):
         s.valueChanged.connect(mostrar)
         s.valueChanged.connect(ao_mudar)
         nome = QLabel(texto)
-        nome.setFixedWidth(96)
+        nome.setFixedWidth(104)
         rotulo.setFixedWidth(44)
         rotulo.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         for w in (nome, s, rotulo):
@@ -496,9 +504,13 @@ class Painel(QWidget):
         v.addLayout(self._regua("Opacidade", self.p["opacidade"], 30, 100, lambda n: self._salvar("opacidade", n)))
         v.addWidget(self._nota("A opacidade vale para a ilha parada, sem o mouse em cima."))
         v.addLayout(self._chave("Tela grande na conversa", "Ondas grandes, pergunta, resposta e etapas", "tela_aberta"))
+        v.addLayout(self._chave("Música na ilha", "Mostra a capa e o nome quando a música muda", "musica_na_ilha"))
         v.addLayout(self._chave("Ilha mínima", "Parada, vira só um traço; o mouse abre", "ilha_minima"))
         v.addLayout(self._chave("Animações", "Desligadas, gastam menos processador", "animacoes"))
         v.addLayout(self._chave("Sons", "Avisam quando o Jarvis ouve, pensa, termina ou erra", "sons"))
+        amostra = QTimer(w, interval=250, singleShot=True)  # toca quando a régua para, para ouvir como ficou
+        amostra.timeout.connect(lambda: threading.Thread(target=efeitos.tocar, args=("concluido",), daemon=True).start())
+        v.addLayout(self._regua("Volume dos sons", self.p["volume_sons"], 0, 100, lambda n: (self._salvar("volume_sons", n), amostra.start())))
         v.addStretch()
         tudo.addWidget(self._rolavel(w), 1)
         return fora
@@ -577,46 +589,19 @@ class Painel(QWidget):
 
     def _claude(self) -> QWidget:
         w, v = self._pagina()
-        v.addWidget(self._nota("Com o Claude, as pesquisas ficam melhores e você pode pedir “pergunta ao Claude…”. Sem ele, o Jarvis pesquisa sozinho."))
-        v.addLayout(self._chave("Usar o Claude nas pesquisas", "Envia só a sua pergunta; nunca a memória nem os arquivos", "claude"))
-        linha = QHBoxLayout()
-        self.chave = QLineEdit()
-        self.chave.setEchoMode(QLineEdit.Password)
-        self.chave.setPlaceholderText("Cole aqui a chave da API")
-        self.chave.setAccessibleName("Chave da API do Claude")
-        self.chave.returnPressed.connect(self._guardar_chave)
-        guardar, tirar = QPushButton("Guardar"), QPushButton("Remover")
-        guardar.clicked.connect(self._guardar_chave)
-        tirar.clicked.connect(self._remover_chave)
-        for p in (self.chave, guardar, tirar):
-            linha.addWidget(p, 1 if p is self.chave else 0)
-        v.addLayout(linha)
+        v.addWidget(self._nota("O Jarvis usa o Claude Code deste computador, com a sua assinatura: não precisa de chave de API. "
+                               "A conversa fica no chat “Jarvis”, no histórico do Claude Code desta pasta."))
+        v.addLayout(self._chave("Conversar pelo Claude", "O modelo local só é carregado se ele falhar", "claude"))
+        v.addLayout(self._escolha("Modelo", "O melhor gasta mais do seu limite", "claude_modelo", {"rapido": "Rápido", "melhor": "Melhor"}))
+        v.addLayout(self._chave("Deixar o Claude ler memória e arquivos", "Desligado, isso fica só no modelo local", "claude_pessoal"))
         self.testar = QPushButton("Testar conexão")
         self.testar.clicked.connect(self._testar_claude)
         v.addWidget(self.testar)
-        self.aviso_claude = self._nota("Há uma chave guardada." if cofre_chaves.ler() else "Nenhuma chave guardada aqui.")
+        self.aviso_claude = self._nota("")
         v.addWidget(self.aviso_claude)
         self.testou.connect(lambda texto: (self.aviso_claude.setText(texto), self.testar.setEnabled(True)))
-        v.addWidget(self._nota("A chave é criada em platform.claude.com e fica no Gerenciador de Credenciais do Windows. O uso é cobrado pela "
-                               "Anthropic, à parte da assinatura do Claude. Quem já entrou com “ant auth login” não precisa de chave."))
         v.addStretch()
         return self._rolavel(w)
-
-    def _guardar_chave(self) -> None:
-        chave = self.chave.text().strip()
-        if not chave:
-            return
-        try:
-            cofre_chaves.guardar(chave)
-            self.chave.clear()
-            self.aviso_claude.setText("Chave guardada. Use “Testar conexão” para conferir.")
-        except OSError:
-            self.aviso_claude.setText("O Windows não deixou guardar a chave.")
-
-    def _remover_chave(self) -> None:
-        cofre_chaves.apagar()
-        self.chave.clear()
-        self.aviso_claude.setText("Chave removida deste computador.")
 
     def _testar_claude(self) -> None:
         self.testar.setEnabled(False)
@@ -734,6 +719,49 @@ class Painel(QWidget):
         v.addWidget(b)
         v.addStretch()
         return w
+
+    def _whatsapp(self) -> QWidget:
+        w, v = self._pagina()
+        v.addLayout(self._chave("Usar o WhatsApp", "Pelo aplicativo do Windows. Toda mensagem é confirmada antes", "whatsapp"))
+        linha = QHBoxLayout()
+        self.aviso_contatos = self._nota("")
+        self._contar_contatos()
+        trazer = QPushButton("Importar contatos")
+        trazer.clicked.connect(self._importar_contatos)
+        linha.addWidget(self.aviso_contatos, 1)
+        linha.addWidget(trazer)
+        v.addLayout(linha)
+        v.addLayout(self._chave("Avisar quando chegar mensagem", "Lê só os avisos do WhatsApp no Windows; nada é gravado", "whatsapp_avisos"))
+        v.addLayout(self._chave("Ler a mensagem em voz alta", "Quem estiver perto também vai ouvir", "whatsapp_falar"))
+        if not whatsapp.acesso_aos_avisos():
+            v.addWidget(self._nota("O Windows não está deixando ler os avisos. Libere em Configurações do Windows > Privacidade e segurança > Notificações."))
+        v.addWidget(QLabel("Seu jeito de escrever"))
+        estilo = QLineEdit(self.p["whatsapp_estilo"])
+        estilo.setPlaceholderText("Ex.: informal, sem emoji, “blz” em vez de “tudo bem”")
+        estilo.setAccessibleName("Seu jeito de escrever")
+        estilo.setMaxLength(300)
+        estilo.editingFinished.connect(lambda: self._salvar("whatsapp_estilo", estilo.text().strip()))
+        v.addWidget(estilo)
+        v.addWidget(self._nota("Diga “o que eu respondo?” para uma sugestão nesse estilo. Só nesse caso a mensagem recebida vai para o Claude."))
+        v.addStretch()
+        return self._rolavel(w)
+
+    def _contar_contatos(self) -> None:
+        n = len(whatsapp.contatos())
+        self.aviso_contatos.setText(f"{n} {'contato' if n == 1 else 'contatos'}. Aceita a agenda exportada do celular ou do Google, em .vcf ou .csv." if n
+                                    else "Nenhum contato ainda. Importe a agenda do celular ou do Google, em .vcf ou .csv.")
+
+    def _importar_contatos(self) -> None:
+        caminho, _ = QFileDialog.getOpenFileName(self.window(), "Escolha a agenda exportada", "", "Contatos (*.vcf *.csv)")
+        if not caminho:
+            return
+        try:
+            novos = whatsapp.importar(caminho)
+        except OSError:
+            novos = 0
+        self._contar_contatos()
+        if not novos:
+            self.aviso_contatos.setText("Não achei contatos com telefone nesse arquivo.")
 
     def _permissoes(self) -> QWidget:
         w, v = self._pagina()

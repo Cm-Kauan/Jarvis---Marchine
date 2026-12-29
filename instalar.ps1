@@ -40,7 +40,7 @@ function Install-Pacote([string]$nome, [string]$id) {
 }
 function Test-Bibliotecas {
     if (-not (Test-Path $py)) { return $false }
-    & $py -c "import importlib.util as u, sys; sys.exit(any(u.find_spec(m) is None for m in ('faster_whisper','sounddevice','onnxruntime','misaki','ddgs','pdfplumber','docx','psutil','anthropic','PySide6')))"
+    & $py -c "import importlib.util as u, sys; sys.exit(any(u.find_spec(m) is None for m in ('sounddevice','onnxruntime','misaki','ddgs','pdfplumber','docx','psutil','PySide6','winrt.windows.media.control','winrt.windows.ui.notifications.management','uiautomation')))"
     return $LASTEXITCODE -eq 0
 }
 function Test-Ollama { try { return [bool](Invoke-RestMethod 'http://127.0.0.1:11434/api/version' -TimeoutSec 5) } catch { return $false } }
@@ -56,7 +56,7 @@ function Test-Modelo {
     return [bool]($lista | Where-Object { $_.name -eq $modelo })
 }
 function Test-Modelos {
-    foreach ($a in 'wakeword\hey_jarvis_v0.1.onnx', 'wakeword\embedding_model.onnx', 'wakeword\melspectrogram.onnx', 'kokoro\model.onnx', 'kokoro\tokenizer.json', 'kokoro\pm_santa.bin', 'huggingface\hub\models--Systran--faster-whisper-small\refs\main') {
+    foreach ($a in 'wakeword\hey_jarvis_v0.1.onnx', 'wakeword\embedding_model.onnx', 'wakeword\melspectrogram.onnx', 'kokoro\model.onnx', 'kokoro\tokenizer.json', 'kokoro\pm_santa.bin', 'parakeet\encoder-model.int8.onnx', 'parakeet\decoder_joint-model.int8.onnx', 'parakeet\nemo128.onnx', 'parakeet\vocab.txt') {
         if (-not (Test-Path (Join-Path $pasta $a))) { return $false }
     }
     return $true
@@ -100,7 +100,7 @@ if ($EnxugarOllama) {
 if ($Verificar) {
     $oll = if ($env:OLLAMA_MODELS) { $env:OLLAMA_MODELS } else { Join-Path $env:USERPROFILE '.ollama\models' }
     Write-Host "`nEspaço usado:"
-    foreach ($p in @(@('Bibliotecas', $ambiente), @('Modelo de linguagem', $oll), @('Voz: ouvir', "$pasta\huggingface\hub\models--Systran--faster-whisper-small"),
+    foreach ($p in @(@('Bibliotecas', $ambiente), @('Modelo de linguagem', $oll), @('Voz: ouvir', "$pasta\parakeet"),
                      @('Voz: falar', "$pasta\kokoro"), @('Vozes extras', "$pasta\piper"), @('Programa Ollama', "$env:LOCALAPPDATA\Programs\Ollama"))) {
         Write-Host ("  {0,5:N1} GB  {1}" -f (Get-Tamanho $p[1]), $p[0])
     }
@@ -113,7 +113,7 @@ if ($falta.Count) {
     $precisa = 0.7
     if (-not $estado['Ollama']) { $precisa += 4 }
     if (-not $estado["Modelo $modelo"] -and -not $env:OLLAMA_MODELS) { $precisa += 3.4 }
-    if (-not $estado['Modelos de voz e "Hey Jarvis"'] -and $pasta.StartsWith($env:LOCALAPPDATA)) { $precisa += 0.9 }
+    if (-not $estado['Modelos de voz e "Hey Jarvis"'] -and $pasta.StartsWith($env:LOCALAPPDATA)) { $precisa += 1.1 }
     if ($livre -lt $precisa + 1) { Write-Warning ("Há {0:N1} GB livres neste disco e a instalação precisa de uns {1:N1} GB." -f $livre, $precisa) }
     Write-Host "`nVou baixar e instalar o que falta: $($falta -join ', ')."
     if ((Read-Host 'Continuar? (s/n)') -notmatch '^[sS]') { exit 1 }
@@ -129,7 +129,7 @@ Start-Ollama
 if (-not (Test-Modelo)) { Invoke-Programa "Modelo $modelo (3,3 GB)" { ollama pull $modelo } }
 if ($TodasAsVozes -or -not (Test-Modelos)) {
     $extras = @(); if ($TodasAsVozes) { $extras += '--todas-as-vozes' }
-    Invoke-Programa 'Modelos de voz (850 MB)' { & $py (Join-Path $aqui 'jarvis\baixar_modelos.py') @extras }
+    Invoke-Programa 'Modelos de voz (1 GB)' { & $py (Join-Path $aqui 'jarvis\baixar_modelos.py') @extras }
 }
 Invoke-Programa 'Jarvis.exe e atalho' { & $py (Join-Path $aqui 'jarvis\atalhos.py') }
 if ($gbSobra -gt 0.1) { Write-Host ("`nDica: {0:N1} GB do Ollama são de placas de vídeo que você não tem. Para apagar: .\Instalar.cmd -EnxugarOllama" -f $gbSobra) }

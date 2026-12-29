@@ -18,12 +18,13 @@ if sys.stdout is None or sys.stderr is None:  # aberto sem janela preta
     sys.stdout = sys.stderr = open(preferencias.DADOS / "registro.txt", "w", encoding="utf-8", buffering=1)
 
 from PySide6.QtCore import QEasingCurve, QLockFile, QObject, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal  # noqa: E402
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient  # noqa: E402
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLineEdit, QMenu, QMessageBox, QWidget  # noqa: E402
 
 import desempenho  # noqa: E402
 import desenhos  # noqa: E402
 import efeitos  # noqa: E402
+import tocando  # noqa: E402
 import temas  # noqa: E402
 from apresentacao import Apresentacao  # noqa: E402
 from cerebro import JanelaCerebro  # noqa: E402
@@ -35,6 +36,7 @@ LARGURA, ALTURA, TOPO = 900, 620, 10
 PAINEL = (700, 530)
 TEXTO_MAXIMO = 420  # largura das respostas
 ETAPAS = {"ouvindo": 0, "pensando": 1, "tarefa": 2, "falando": 3, "feito": 3}
+CARTAO_DA_MUSICA = 5000  # milissegundos com a capa à mostra
 PARADOS = ("dormindo", "pausado")
 VISUAL = {"ouvindo": "ouvindo", "pensando": "pensando", "tarefa": "pensando", "falando": "falando", "feito": "concluido",
           "erro": "erro", "pausado": "mudo"}  # estado do assistente -> estado das ondas; o resto é repouso
@@ -46,6 +48,7 @@ class Ponte(QObject):
     estado = Signal(str, str, str)
     volume = Signal(float)
     cerebro = Signal()
+    musica = Signal(object)
 
 
 class Ilha(QWidget):
@@ -66,6 +69,10 @@ class Ilha(QWidget):
         self.estado, self.texto, self.tarefa = "carregando", "Iniciando", "pensando"
         self.janela: JanelaCerebro | None = None
         self.ondas, self.palco = Ondas(), Palco()
+        self.faixa: tocando.Faixa | None = None
+        self.capa = QPixmap()
+        self.cartao = QTimer(self, singleShot=True, interval=CARTAO_DA_MUSICA)
+        self.cartao.timeout.connect(self._ajustar)
         self.ondas.ligar()
         self._ler_aparencia()
         self.nivel = self.alvo = self.tempo = self.desde = 0.0
@@ -136,6 +143,60 @@ class Ilha(QWidget):
         """As ondas ainda estão se fechando depois da conversa."""
         return self.estado == "dormindo" and self.ondas.trama > 0.001
 
+    # ---------- música ----------
+    def musica(self, faixa: tocando.Faixa | None) -> None:
+        """Trocou a música: mostra a capa por alguns segundos e depois só o nome."""
+        antes, self.faixa = self.faixa, faixa
+        if faixa is None or not faixa.tocando:
+            self.cartao.stop()
+        elif antes is None or (antes.titulo, antes.artista, antes.tocando) != (faixa.titulo, faixa.artista, True):
+            if not desempenho.tela_cheia():
+                self.cartao.start()
+        if faixa is not None and (antes is None or antes.capa != faixa.capa):
+            self.capa = QPixmap()
+            self.capa.loadFromData(faixa.capa)
+            if not self.capa.isNull():  # já no tamanho do cartão: guardar a imagem inteira gastaria memória
+                self.capa = self.capa.scaled(96, 96, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+        if self.estado == "dormindo" and not self.sobre:
+            self._ajustar()
+
+    def _musica_a_mostra(self) -> str:
+        """"cartao", "nome" ou vazio."""
+        if (self.estado != "dormindo" or self.sobre or self.painel is not None or self.campo is not None
+                or not self.p["musica_na_ilha"] or self.faixa is None or not self.faixa.tocando):
+            return ""
+        return "cartao" if self.cartao.isActive() else "" if self.p["ilha_minima"] else "nome"
+
+    def _pintar_musica(self, p: QPainter, r: QRectF, modo: str) -> None:
+        meio, grande = r.center().y(), modo == "cartao"
+        lado = 48 if grande else 18
+        caixa = QRectF(r.left() + (12 if grande else 8), meio - lado / 2, lado, lado)
+        if self.capa.isNull():
+            desenhos.desenhar(p, "musica", caixa.center(), 0, self.cor, 0, lado / 34)
+        else:
+            canto = QPainterPath()
+            canto.addRoundedRect(caixa, lado / 5, lado / 5)
+            p.save()
+            p.setClipPath(canto, Qt.IntersectClip)
+            p.setRenderHint(QPainter.SmoothPixmapTransform)
+            p.drawPixmap(caixa, self.capa, QRectF(self.capa.rect()))
+            p.restore()
+        texto = QRectF(caixa.right() + 10, r.top(), r.right() - caixa.right() - (44 if grande else 40), r.height())
+        cortado = lambda fonte, t: QFontMetrics(fonte).elidedText(t, Qt.ElideRight, int(texto.width()))  # noqa: E731
+        fonte = self.fonte if grande else self.miuda
+        p.setFont(fonte)
+        p.setPen(QColor(self.tema[6]))
+        com_artista = grande and self.faixa.artista
+        p.drawText(texto.adjusted(0, 12, 0, -r.height() / 2) if com_artista else texto, Qt.AlignVCenter | Qt.AlignLeft, cortado(fonte, self.faixa.titulo))
+        if com_artista:
+            p.setFont(self.miuda)
+            p.setPen(QColor(self.tema[7]))
+            p.drawText(texto.adjusted(0, r.height() / 2, 0, -12), Qt.AlignVCenter | Qt.AlignLeft, cortado(self.miuda, self.faixa.artista))
+        p.setPen(Qt.NoPen)  # barrinhas paradas: animá-las gastaria processador o tempo todo
+        p.setBrush(QColor(self.cor))
+        for i, alto in enumerate((6, 11, 8)):
+            p.drawRoundedRect(QRectF(r.right() - 24 + i * 4.5, meio + 5.5 - alto, 2.6, alto), 1.3, 1.3)
+
     def _ajustar(self) -> None:
         self._de, self._para = (self.w, self.h), self._tamanho()
         # Só há balanço ao abrir; ao fechar, um movimento seco.
@@ -158,6 +219,10 @@ class Ilha(QWidget):
             return PAINEL
         if self.campo is not None:
             return 460, 54 + self._altura_da_dica()
+        if modo := self._musica_a_mostra():
+            if modo == "cartao":
+                return 300, 72
+            return min(230, QFontMetrics(self.miuda).horizontalAdvance(self.faixa.titulo) + 80), 28
         if self.estado in PARADOS:
             return (336, 46) if self.sobre else (72, 12) if self.p["ilha_minima"] else (96, 28)
         if self.estado == "carregando":
@@ -237,6 +302,9 @@ class Ilha(QWidget):
             brilho.setColorAt(1, QColor(0, 0, 0, 0))
             p.fillPath(forma, brilho)
 
+        if (modo := self._musica_a_mostra()) and not self._recolhendo():
+            self._pintar_musica(p, r, modo)
+            return
         if self.estado in PARADOS:
             acordado = self.estado == "dormindo"
             p.setPen(Qt.NoPen)
@@ -543,6 +611,7 @@ def main() -> int:
     def iniciar() -> None:  # importa os modelos com a ilha já na tela
         try:
             import ferramentas
+            import whatsapp
             from assistente import Assistente
         except Exception as erro:
             print("Falha ao iniciar:", repr(erro))
@@ -552,9 +621,12 @@ def main() -> int:
         ponte.estado.connect(ilha.mudar)
         ponte.volume.connect(ilha.som)
         ponte.cerebro.connect(ilha.abrir_cerebro)
+        ponte.musica.connect(ilha.musica)
+        tocando.Vigia(ponte.musica.emit).start()
         ferramentas.ao_abrir_cerebro = ponte.cerebro.emit
         ilha.assistente = Assistente(ponte.estado.emit, ponte.volume.emit)
         ilha.assistente.start()
+        whatsapp.Vigia(ilha.assistente.chegou_mensagem).start()
 
     QTimer.singleShot(50, iniciar)
     codigo = app.exec()
@@ -562,9 +634,11 @@ def main() -> int:
     if a is not None:
         a.sair.set()
         a.join(3)
+        import claude
         import motor
 
-        if not a.descansando:
+        claude.chat.fechar()
+        if a.usou_local:
             motor.carregar(0)
     return codigo
 

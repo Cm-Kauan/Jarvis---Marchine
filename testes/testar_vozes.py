@@ -7,7 +7,7 @@ from apoio import confere, fim, prefs
 
 import numpy as np  # noqa: E402
 import vozes  # noqa: E402
-from motor import Ouvido  # noqa: E402
+from ouvido import Ouvido  # noqa: E402
 from textos import simples  # noqa: E402
 
 FRASE = "Amanhã em São Paulo a mínima é de dezessete graus, com chance de chuva. Você quer que eu anote isso?"

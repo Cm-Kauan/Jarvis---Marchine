@@ -16,7 +16,7 @@ Fale "Hey Jarvis", bata duas palmas ou digite. Sem conta, sem mensalidade e com 
 
 </div>
 
-O modelo de linguagem, o reconhecimento de voz e a fala rodam na sua máquina. A internet só entra para o que precisa dela, como clima, cotações e pesquisas. Se quiser, o Claude ajuda nas pesquisas.
+O modelo de linguagem, o reconhecimento de voz e a fala rodam na sua máquina. A internet só entra para o que precisa dela, como clima, cotações e pesquisas. Se você já usa o Claude Code, o Jarvis pode conversar por ele, com a sua assinatura e sem chave de API.
 
 ## O que ele faz
 
@@ -25,6 +25,8 @@ O modelo de linguagem, o reconhecimento de voz e a fala rodam na sua máquina. A
 | 🎙️ **Conversa** | Acorda com "Hey Jarvis", duas palmas, um clique ou o teclado. Entende "e amanhã?", "repete" e "deixa pra lá", e pergunta quando o pedido é vago |
 | 🌦️ **Informa** | Clima, hora, datas, contas, cotações e pesquisas na internet, dizendo a fonte |
 | 💻 **Controla o computador** | Abre e fecha programas, sites e pastas; cuida do volume e da música; captura a tela; bloqueia, reinicia e desliga |
+| 🎵 **Toca música** | "Toca Highway to Hell" toca direto no Spotify, sem senha; a ilha mostra a capa e o nome do que está tocando |
+| 💬 **Cuida do WhatsApp** | Manda mensagem por voz, sempre confirmando antes; avisa quando chega uma, lê e sugere a resposta no seu estilo |
 | 🧠 **Lembra** | Guarda o que você pede em notas que o Obsidian abre, com um cérebro navegável que liga pessoas, projetos e conversas |
 | 📄 **Lê seus documentos** | `.txt`, `.md`, `.csv`, `.pdf` e `.docx` de Documentos, Área de Trabalho e Downloads |
 | 🔊 **Fala do seu jeito** | 11 opções de voz, todas locais, incluindo uma mistura que você ajusta |
@@ -40,6 +42,8 @@ Cada etapa aparece na tela: ouvir, entender, fazer e responder.
 As ondas acompanham a cor escolhida, em qualquer um dos quatro temas.
 
 ![Os quatro temas](docs/temas.png)
+
+![Música na ilha](docs/musica.png)
 
 ## Instalação
 
@@ -60,7 +64,7 @@ Não precisa de conta, de administrador, nem de ter Python instalado. O que ser�
 |---|---|
 | Bibliotecas | 0,7 GB |
 | Modelo de linguagem (`qwen3.5:4b`) | 3,1 GB |
-| Voz (ouvir e falar) | 0,8 GB |
+| Voz (ouvir e falar) | 1 GB |
 | [Ollama](https://ollama.com), que roda o modelo | 3,7 GB, dos quais até 3,6 GB são de placas de vídeo que você pode não ter |
 
 > Testado em **um único computador**: Windows 11, Ryzen 5 5500, 16 GB de RAM e RX 580 de 8 GB. A instalação das bibliotecas foi repetida do zero em uma pasta limpa, mas o instalador inteiro ainda não rodou em outra máquina. Se algo falhar, [abra uma issue](https://github.com/Cm-Kauan/Jarvis---Marchine/issues).
@@ -222,7 +226,7 @@ Nomes de pessoas e projetos já conhecidos viram `[[links]]`. Você pode editar 
 
 ### Cérebro
 
-Diga "abre o cérebro" ou use Configurações > Cérebro. Arraste os pontos, role para aproximar, clique para ver os detalhes e busque para destacar.
+Diga "abre o cérebro" ou use Configurações > Cérebro. Suas memórias ficam dentro de um globo que gira. Arraste para girar, role para aproximar, clique para ver os detalhes e busque para destacar. Com ele aberto, o que você guardar entra voando.
 
 ![Cérebro](docs/cerebro.png)
 
@@ -241,24 +245,46 @@ Perguntas de fato vão direto para a pesquisa. Antes de falar, o Jarvis confere 
 
 ## Claude (opcional)
 
-Em Configurações > Claude, ligue "Usar o Claude nas pesquisas". É preciso uma conta de API, que é **paga por uso e separada da assinatura do Claude**. Você pode colar uma chave criada em [platform.claude.com](https://platform.claude.com) ou, no terminal:
+O Jarvis pode usar o [Claude Code](https://claude.com/claude-code) instalado no computador, com a **sua assinatura**. Não há chave de API nem cobrança à parte, mas o uso conta no limite do seu plano.
 
-```powershell
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-```
+1. Instale o Claude Code e entre na sua conta: abra um terminal e digite `claude`.
+2. Em Configurações > Claude, ligue "Conversar pelo Claude" e clique em "Testar conexão".
 
-- Vai para a Anthropic só a pergunta atual, com a data e a hora. A cidade vai junto apenas se a localização estiver ligada e a pergunta falar em "perto" ou "aqui".
-- O modelo é o `claude-opus-5-6`, que exige retenção dos dados por 30 dias. Se ele recusar um pedido, a própria API pode passá-lo a outro modelo Claude.
-- Sem Claude, ou se ele falhar, a pesquisa comum continua funcionando.
+- **Fica mais leve:** com o Claude ligado, o modelo local só é carregado se o Claude falhar. Medido aqui: respostas em cerca de 1 segundo, 7 a 11 quando ele pesquisa na internet, com 123 MB de RAM só enquanto o Jarvis está em uso.
+- **Um chat só dele:** a conversa fica no chat "Jarvis", no histórico do Claude Code da pasta do projeto. A cada 40 perguntas ele começa outro, para não ficar lento.
+- **Sem poderes a mais:** nesse chat o Claude só pesquisa na internet. Ele pode pedir ao Jarvis para abrir um programa, mudar o volume, ver o clima ou procurar nos documentos, e o Jarvis confere o pedido antes.
+- **O que é enviado:** o que você fala ou digita e que o Jarvis não resolve sozinho, com a data e a hora. A cidade vai junto apenas em pesquisas, se a localização estiver ligada e a pergunta falar em "perto" ou "aqui". A memória e o conteúdo dos arquivos só vão se você ligar "Deixar o Claude ler memória e arquivos".
+- Sem Claude, ou se ele falhar, o modelo local e a pesquisa comum continuam funcionando.
+
+## WhatsApp (opcional)
+
+![WhatsApp](docs/whatsapp.png)
+
+1. Instale o WhatsApp da Microsoft Store e entre na sua conta.
+2. Em Configurações > WhatsApp, ligue "Usar o WhatsApp" e importe a agenda do celular ou do Google, em `.vcf` ou `.csv`. Também dá para dizer "salva o contato Ana, 11 91234 5678".
+
+| Diga | O que acontece |
+|---|---|
+| "Manda mensagem pro Gabriel perguntando se ele vem hoje" | Escreve "Você vem hoje?", mostra e pergunta se pode mandar |
+| "Manda mensagem pro Gabriel" | Se houver mais de um, pergunta qual; depois, o que mandar |
+| "Muda para…" / "Não" | Troca o texto e confirma de novo / não manda |
+| "Lê minhas mensagens" | Lê as que chegaram desde que o Jarvis abriu |
+| "Responde a Ana que eu já vou" | Prepara a resposta e confirma |
+| "O que eu respondo?" | O Claude sugere uma resposta no seu estilo, e você confirma |
+
+- **Nada sai sem o seu "sim".** O Jarvis abre a conversa pelo número e só aperta Enter se o campo tiver exatamente o texto confirmado. Na dúvida, deixa a mensagem escrita e avisa.
+- Usa o aplicativo oficial e os avisos do Windows, e não programas que imitam o WhatsApp, que podem levar ao bloqueio da conta. Por isso o WhatsApp aparece na tela na hora de enviar, e o computador precisa estar desbloqueado.
+- As mensagens recebidas ficam só na memória do programa. Os contatos ficam em `%LOCALAPPDATA%\AssistenteVoz\contatos.json`, em texto comum.
+- O Claude recebe a mensagem que chegou só quando você pede uma sugestão. Em pedidos como "avisa que…", recebe o que você quer dizer, sem o nome do contato.
 
 ## Privacidade e segurança
 
 - O áudio é analisado na memória do computador e nunca é gravado. Fica guardado o que você pede para lembrar e, só se você ligar essa opção, o texto das conversas.
 - Memória e conversas são texto comum, sem criptografia. Pedir para esquecer uma lembrança não apaga conversas que falem dela. O Jarvis recusa o que parece senha ou número de cartão, mas esse filtro não pega tudo.
 - As lembranças ajudam o modelo local a responder. Se ele tentar pôr em uma busca algo da memória que você não disse na conversa, a busca usa só a sua frase.
-- Só o termo pesquisado vai para um buscador (Brave, Bing, Google ou Yahoo) e só a cidade vai para o Open-Meteo. Das cotações, sai apenas o nome da moeda. O conteúdo dos arquivos não sai do computador.
+- Só o termo pesquisado vai para um buscador (Brave, Bing, Google ou Yahoo) e só a cidade vai para o Open-Meteo. Das cotações, sai apenas o nome da moeda; das músicas, o nome pedido, para o Bing e o Yahoo. O conteúdo dos arquivos não sai do computador, a não ser que você deixe o Claude lê-los.
 - A **localização** vem desligada. Ligada, a posição do Windows é arredondada para cerca de 1 km e enviada ao Open-Meteo e ao Nominatim (OpenStreetMap), para achar o clima e o nome da cidade. Ela não é gravada, mas o nome da cidade pode aparecer em uma conversa guardada.
-- A chave do Claude fica no Gerenciador de Credenciais do Windows, nunca em arquivo.
+- Com o Claude ligado, as perguntas enviadas a ele ficam no histórico do Claude Code, em `.claude\projects` na sua pasta de usuário, mesmo com "Guardar as conversas" desligado.
 - Ele não apaga os seus arquivos nem executa comandos livres. Desligar e reiniciar pedem confirmação por voz.
 - Bibliotecas, vozes e modelos do "Hey Jarvis" são baixados com conferência de integridade.
 - Texto vindo da internet ou de arquivos é resumido sem acesso às ferramentas, então não consegue acionar o computador.
@@ -274,7 +300,7 @@ Em Configurações > Geral, **Desempenho** define quanto o Jarvis segura:
 | Equilibrado (padrão) | após 30 minutos parado |
 | Rápido | só ao pausar ou em tela cheia |
 
-Medido no computador acima: parado e descansado, 0,2% do processador e cerca de 220 MB de RAM.
+Medido no computador acima: parado e descansado, 0,2% do processador e cerca de 220 MB de RAM. Com o Claude ligado, o modelo local de 3,3 GB fica fora da memória. Entender uma frase leva cerca de 0,3 segundo. O modelo de ouvir ocupa uns 700 MB de RAM durante a conversa e sai da memória 5 minutos depois, menos no modo rápido. Voltar leva uns 3 segundos, ou até 9 se os modelos estiverem em um HD, e isso acontece enquanto você fala.
 
 ## Organização
 
@@ -300,13 +326,15 @@ docs/                         imagens
 | `entender.py` | Interpreta frases: dias, lugares, datas, contas e pedidos em sequência |
 | `ferramentas.py` | Comandos: clima, internet, arquivos, memória e computador |
 | `memoria.py` / `conversas.py` | Lembranças / conversas guardadas, em Markdown |
-| `grafo.py` / `cerebro.py` | Nós e ligações / mapa na tela |
-| `motor.py` | Ollama e faster-whisper |
-| `vozes.py` | Kokoro, misturas e Piper |
+| `grafo.py` / `cerebro.py` | Nós e ligações / globo na tela |
+| `motor.py` / `ouvido.py` | Ollama / transcrição da fala com o Parakeet |
+| `vozes.py` | Kokoro, misturas, Mordomo e Piper |
+| `tocando.py` | O que está tocando, segundo o Windows, e tocar no Spotify |
+| `whatsapp.py` | Contatos, envio com confirmação e avisos de mensagem |
 | `cotacoes.py` / `localizacao.py` / `claude.py` | Moedas / posição do Windows / Claude |
 | `fontes.py` | Confere os números e escolhe a fonte |
 | `desempenho.py` | Uso do processador e da placa de vídeo |
-| `cofre_chaves.py` / `temas.py` | Chave no Windows / cores e temas |
+| `temas.py` | Cores e temas |
 | `atalhos.py` / `Jarvis.cs` | Atalhos do Windows / fonte do `Jarvis.exe` |
 | `chamada.py` / `palmas.py` | Detectores de "Hey Jarvis" e das palmas |
 | `preferencias.py` / `textos.py` | Preferências e pastas / comparação de textos |
@@ -321,7 +349,8 @@ $py = "$env:LOCALAPPDATA\AssistenteVoz\ambiente\Scripts\python.exe"
 & $py testes\testar_comandos.py
 & $py testes\testar_interpretacao.py       # mais de 300 frases do dia a dia, sem executar nada
 & $py testes\testar_palmas.py
-& $py testes\testar_novidades.py           # cotações, fontes, conversas, cérebro e Claude simulado
+& $py testes\testar_novidades.py           # cotações, fontes, música, conversas, cérebro e Claude simulado
+& $py testes\testar_whatsapp.py            # contatos, confirmação e avisos, sem enviar nada
 & $py testes\testar_visual.py              # ondas, cores e ordem dos sons, sem tocar nada
 & $py testes\testar_interface.py            # --imagens refaz as figuras de docs/
 & $py testes\gerar_instalacao.py            # refaz as imagens do instalador, sem instalar nada
@@ -339,7 +368,8 @@ Os testes usam preferências e memória temporárias, e as ações no computador
 - "Hey Jarvis" precisa do H soprado, quase "rei Jarvis".
 - Headsets com redução de ruído podem abafar as palmas. Use "Calibrar palmas".
 - Na RX 580, o modelo às vezes devolveu texto sem sentido ou erro 500, e uma vez ficou cerca de 2 minutos parado antes de responder. Há uma proteção em `assistente.py`, mas a causa não foi confirmada.
-- O Claude foi testado só contra um servidor simulado, ainda sem uma conta de verdade.
+- O envio pelo WhatsApp foi testado com o aplicativo simulado; falta confirmar com uma mensagem de verdade.
+- Tocar direto funciona com faixas e com o Spotify instalado. Estilos, playlists e faixas não encontradas abrem uma busca no YouTube.
 - A localização de um computador sem GPS é aproximada; o Jarvis diz a margem de erro.
 
 ## Código aberto
@@ -356,4 +386,4 @@ O Jarvis é de todo mundo. **Use, copie, mude, distribua ou venda o código como
 
 ## Créditos
 
-[OpenJarvis](https://github.com/open-jarvis/OpenJarvis) (base das primeiras versões), [Ollama](https://ollama.com), [Qwen](https://ollama.com/library/qwen3.5), [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), [openWakeWord](https://github.com/dscripka/openWakeWord) (modelos prontos com licença não comercial, CC BY-NC-SA 4.0), [Piper](https://huggingface.co/rhasspy/piper-voices) (vozes Faber, Cadu e Jeff em CC0; Edresson em CC BY 4.0, do [TTS-Portuguese Corpus](https://github.com/Edresson/TTS-Portuguese-Corpus)), [Open-Meteo](https://open-meteo.com), [AwesomeAPI](https://docs.awesomeapi.com.br), Banco Central do Brasil, [Nominatim](https://nominatim.org) (dados © colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright)) e PySide6.
+[OpenJarvis](https://github.com/open-jarvis/OpenJarvis) (base das primeiras versões), [Ollama](https://ollama.com), [Qwen](https://ollama.com/library/qwen3.5), [Parakeet TDT 0.6b v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), da NVIDIA (CC BY 4.0, [convertido para ONNX em int8](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) por istupakov), [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), [openWakeWord](https://github.com/dscripka/openWakeWord) (modelos prontos com licença não comercial, CC BY-NC-SA 4.0), [Piper](https://huggingface.co/rhasspy/piper-voices) (vozes Faber, Cadu e Jeff em CC0; Edresson em CC BY 4.0, do [TTS-Portuguese Corpus](https://github.com/Edresson/TTS-Portuguese-Corpus)), [Open-Meteo](https://open-meteo.com), [AwesomeAPI](https://docs.awesomeapi.com.br), Banco Central do Brasil, [Nominatim](https://nominatim.org) (dados © colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright)) e PySide6.

@@ -1,4 +1,4 @@
-"""Sons curtos do assistente: os arquivos de jarvis/sons, tocados como vieram.
+"""Sons curtos do assistente: os arquivos de jarvis/sons, no volume escolhido.
 
 Um som por vez: o novo interrompe o anterior, e o mesmo som não recomeça enquanto toca.
 Falha de áudio aqui nunca derruba a conversa.
@@ -31,6 +31,11 @@ def carregar(nome: str) -> tuple[np.ndarray, int]:
         return dados, w.getframerate()
 
 
+def _no_volume(dados: np.ndarray, volume: float) -> np.ndarray:
+    """0 a 100. Ao quadrado, porque o ouvido percebe pouco as mudanças perto do máximo."""
+    return dados if volume >= 100 else (dados * (max(0, volume) / 100) ** 2).astype(np.int16)
+
+
 def tocando() -> bool:
     return time.monotonic() < _ate
 
@@ -38,7 +43,8 @@ def tocando() -> bool:
 def tocar(nome: str, esperar: bool = False) -> None:
     """`esperar` segura quem chamou até o som acabar, para o microfone não o captar."""
     global _atual, _ate, _parar_loop
-    if not preferencias.ler()["sons"]:
+    pref = preferencias.ler()
+    if not pref["sons"] or pref["volume_sons"] <= 0:
         return
     try:
         dados, taxa = carregar(nome)
@@ -51,7 +57,7 @@ def tocar(nome: str, esperar: bool = False) -> None:
                 _parar_loop.set()
                 _parar_loop = None
             _atual, _ate = nome, agora + duracao
-            sd.play(dados, taxa)
+            sd.play(_no_volume(dados, pref["volume_sons"]), taxa)
         if esperar:
             time.sleep(duracao)
     except Exception:
@@ -61,7 +67,8 @@ def tocar(nome: str, esperar: bool = False) -> None:
 def repetir(nome: str) -> None:
     """Toca em repetição até `parar_repeticao`. Chamar de novo não muda nada."""
     global _parar_loop
-    if not preferencias.ler()["sons"]:
+    pref = preferencias.ler()
+    if not pref["sons"] or pref["volume_sons"] <= 0:
         return
     with _trava:
         if _parar_loop is not None:
@@ -78,7 +85,7 @@ def _repetir(nome: str, parar: threading.Event) -> None:
         with _trava:
             if parar.is_set():
                 return
-            sd.play(dados, taxa, loop=True)
+            sd.play(_no_volume(dados, preferencias.ler()["volume_sons"]), taxa, loop=True)
     except Exception:
         traceback.print_exc()
 

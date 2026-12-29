@@ -207,6 +207,21 @@ def cadeado(p, t, n, cor):
     p.drawLine(QPointF(0, 1), QPointF(0, 4))
 
 
+def mensagem(p, t, n, cor):
+    """Balão de conversa com três pontos que respiram."""
+    balao = QPainterPath()
+    balao.addRoundedRect(QRectF(-13, -11, 26, 19), 7, 7)
+    ponta = QPainterPath(QPointF(-7, 5))
+    ponta.lineTo(-9, 13)
+    ponta.lineTo(0, 7)
+    ponta.closeSubpath()
+    _cheio(p, cor)
+    p.drawPath(balao.united(ponta))
+    for i in range(3):
+        _cheio(p, _clara("#FFFFFF", 0.65 + 0.35 * math.sin(t * 5 - i * 0.9)))
+        p.drawEllipse(QPointF(-6 + i * 6, -1.5), 1.8, 1.8)
+
+
 def certo(p, progresso: float, x: float, y: float) -> None:
     """Selo verde de tarefa concluída, com o risco sendo desenhado."""
     f = max(0.0, min(1.0, progresso))
@@ -220,7 +235,7 @@ def certo(p, progresso: float, x: float, y: float) -> None:
         p.drawPolyline([a, b, b + (c - b) * min(1.0, (f - 0.4) / 0.6)])
 
 
-DESENHOS = {f.__name__: f for f in (ondas, pensando, internet, clima, arquivos, abrir, musica, volume, computador, hora, palmas, erro, engrenagem, memoria, teclado, cadeado)}
+DESENHOS = {f.__name__: f for f in (ondas, pensando, internet, clima, arquivos, abrir, musica, volume, computador, hora, palmas, erro, engrenagem, memoria, teclado, cadeado, mensagem)}
 
 
 def desenhar(p: QPainter, nome: str, centro: QPointF, t: float, cor, n: float = 0.0, escala: float = 1.0) -> None:

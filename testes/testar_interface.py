@@ -1,8 +1,9 @@
-"""Exercita a ilha e as configurações sem o assistente. Com --imagens, refaz as figuras de docs/."""
+"""Exercita a ilha e as configurações sem o assistente. Com --imagens, refaz as figuras de docs/ ou da pasta dada depois."""
 import importlib.machinery
 import importlib.util
 import sys
 from datetime import datetime
+from pathlib import Path
 
 from apoio import RAIZ, TEMP, confere, fim, prefs, preferencias
 
@@ -113,10 +114,27 @@ prefs["voz"] = "mistura"
 ilha.abrir_painel()
 assentar()
 n = ilha.painel
-for i in range(8):
+for i in range(9):
     n.ir(i)
     QTest.qWait(60)
     foto(f"painel{i}")
+n.ir(3)
+rolagem = n.paginas.widget(3).findChild(painel.QScrollArea).verticalScrollBar()
+rolagem.setValue(rolagem.maximum())
+foto("painel_sons")
+regua = next(r for r in n.findChildren(painel.QSlider) if r.accessibleName() == "Volume dos sons")
+tocados = []
+painel.efeitos.tocar = tocados.append
+regua.setValue(40)
+esperar(lambda: tocados)
+confere("volume dos sons: guarda e toca uma amostra", (prefs["volume_sons"], tocados), (40, ["concluido"]))
+n.ir(7)
+for chave in [c for c in n.findChildren(painel.Chave) if c.isVisible() and c.accessibleName()]:
+    antes, lugar = chave.isChecked(), chave._lugar
+    QTest.mouseClick(chave, Qt.LeftButton)
+    esperar(lambda: chave._lugar == float(not antes))
+    confere(f"a chave desliza ao clicar: {chave.accessibleName()}", (chave.isChecked(), lugar, chave._lugar), (not antes, float(antes), float(not antes)))
+    chave.click()
 n.ir(1)
 pagina = n.paginas.widget(1)
 pagina.campo.setText("Ana")
@@ -214,15 +232,31 @@ for i, (pergunta, resposta, ferramenta) in enumerate((
 ilha.abrir_cerebro()
 QTest.qWait(300)
 janela = ilha.janela
-esperar(lambda: not janela.cerebro.mapa.relogio.isActive(), 15000)
-confere("o cérebro para de se mexer", janela.cerebro.mapa.relogio.isActive(), False)
-nos = janela.cerebro.mapa.g.nos
+mapa = janela.cerebro.mapa
+esperar(lambda: (mapa.entrou >= 1).all())
+confere("tudo entra no globo e fica dentro dele", bool((mapa.entrou >= 1).all()) and float((mapa.pos**2).sum(1).max()) <= 1)
+nos = mapa.g.nos
+giro = mapa.giro
+QTest.qWait(200)
+confere("o globo gira sozinho", mapa.giro > giro)
 qual = lambda nome: next(i for i, no in enumerate(nos) if no.nome == nome)  # noqa: E731
 fotos["cerebro"] = janela.grab().toImage()
-QTest.mouseClick(janela.cerebro.mapa, Qt.LeftButton, Qt.NoModifier, janela.cerebro.mapa._tela(qual("Horta Viva")).toPoint())
+mapa.relogio.stop()  # parado, para o clique acertar
+mapa._virar_para(qual("Horta Viva"))
+(mapa.giro, mapa.inclinacao), mapa.alvo = mapa.alvo, None
+mapa._projetar()
+QTest.mouseClick(mapa, Qt.LeftButton, Qt.NoModifier, mapa._tela(qual("Horta Viva")).toPoint())
+mapa.relogio.start()
+esperar(mapa.assentado)
 confere("clique mostra os detalhes", (janela.cerebro.cartao.isVisible(), janela.cerebro.nome.text()), (True, "Horta Viva"))
-mapa = janela.cerebro.mapa
 confere("o cartão não cobre o ponto escolhido", mapa._tela(mapa.escolha).x() < janela.cerebro.cartao.x())
+confere("o escolhido vem para a frente", mapa.tz[mapa.escolha] > 0)
+fotos["cerebro_escolha"] = janela.grab().toImage()
+mapa.escolher(-1)
+memoria.lembrar("Eu gosto de samba")
+mapa._vigiar()
+confere("lembrança nova entra com o globo aberto", [mapa.g.nos[i].nome for i in mapa.novos], ["Eu gosto de samba"])
+nos = mapa.g.nos
 janela.cerebro.campo.setText("euro")
 QTest.keyClick(janela.cerebro.campo, Qt.Key_Return)
 confere("busca chega à conversa", janela.cerebro.nome.text(), "Quanto está o euro?")
@@ -251,6 +285,57 @@ esperar(lambda: ilha.painel is None)
 confere("apresentação termina", (ilha.painel, prefs["apresentado"]), (None, True))
 confere("nome vai para a memória", "Rui" in memoria.contexto("oi"))
 
+# ---------- música na ilha ----------
+from PySide6.QtCore import QBuffer, QIODevice  # noqa: E402
+from PySide6.QtGui import QLinearGradient  # noqa: E402
+
+desenho = QImage(300, 300, QImage.Format_RGB32)
+tinta, cores = QPainter(desenho), QLinearGradient(0, 0, 300, 300)
+cores.setColorAt(0, QColor("#ff5f6d"))
+cores.setColorAt(1, QColor("#ffc371"))
+tinta.fillRect(desenho.rect(), cores)
+tinta.end()
+bytes_ = QBuffer()
+bytes_.open(QIODevice.WriteOnly)
+desenho.save(bytes_, "PNG")
+Faixa = ilha_.tocando.Faixa
+ilha_.desempenho.tela_cheia = lambda: False
+ilha.sobre = False
+ilha.mudar("dormindo", "")
+for _ in range(200):
+    ilha.ondas.passo(0.033)
+faixa = Faixa("Uma música de nome bem comprido para caber aqui", "Banda de Teste", True, bytes(bytes_.data()))
+ilha.musica(faixa)
+assentar()
+confere("música nova mostra o cartão", (ilha._musica_a_mostra(), round(ilha.w)), ("cartao", 300))
+foto("musica_cartao")
+ilha.cartao.stop()
+ilha._ajustar()
+assentar()
+confere("depois fica só o nome", (ilha._musica_a_mostra(), round(ilha.h)), ("nome", 28))
+foto("musica_nome")
+prefs["ilha_minima"] = True
+ilha._mudou("ilha_minima")
+confere("na ilha mínima, o nome não fica", ilha._musica_a_mostra(), "")
+prefs["ilha_minima"] = False
+ilha._mudou("ilha_minima")
+ilha.musica(Faixa(faixa.titulo, faixa.artista, False, faixa.capa))
+confere("pausada, some", ilha._musica_a_mostra(), "")
+ilha_.desempenho.tela_cheia = lambda: True
+ilha.musica(faixa)
+confere("em tela cheia, o cartão não aparece", ilha.cartao.isActive(), False)
+ilha.musica(None)
+ilha.mudar("mensagem", "Ana Souza: você vem hoje?", "mensagem")
+assentar()
+confere("mensagem usa a ilha pequena", (ilha._aberta(), ilha.h < 120), (False, True))
+foto("mensagem")
+prefs["tela_aberta"] = True
+ilha._mudou("tela_aberta")
+ilha.mudar("pensando", "Manda mensagem pra Ana perguntando se ela vem hoje")
+ilha.mudar("falando", "Para Ana Souza: “Você vem hoje?” Posso mandar?", "mensagem")
+assentar()
+foto("confirmar")
+
 if "--imagens" in sys.argv:
     prefs.update(cor="azul", tema="preto", lado="centro", tamanho=100, opacidade=100, altura="cima", ondas_da_cor=True, tela_aberta=True)
     for nome, cor, tema in (("capa", "azul", "preto"), ("tema0", "azul", "preto"), ("tema1", "verde", "grafite"), ("tema2", "laranja", "noite"), ("tema3", "roxo", "claro")):
@@ -272,9 +357,15 @@ if "--imagens" in sys.argv:
             p.drawImage(i % colunas * larg * 2, i // colunas * alt * 2 + 16, f)
         p.end()
         folha.save(str(arquivo))
-    destino = RAIZ / "docs"
+    destino = Path(sys.argv[2]) if len(sys.argv) > 2 else RAIZ / "docs"
+    fotos["painel8"].save(str(destino / "painel-whatsapp.png"))
     fotos["cerebro"].save(str(destino / "cerebro.png"))
+    if len(sys.argv) > 2:  # só para conferir
+        for nome in ("painel2", "painel_sons", "painel0", "cerebro_escolha"):
+            fotos[nome].save(str(destino / f"{nome}.png"))
     montar(destino / "ilha.png", ["ouvindo", "internet", "clima", "abrir"], 2, 680, 392)
+    montar(destino / "musica.png", ["musica_cartao", "musica_nome"], 2, 340, 100)
+    montar(destino / "whatsapp.png", ["confirmar", "mensagem"], 2, 680, 400)
     montar(destino / "temas.png", [f"tema{i}" for i in range(4)], 2, 680, 392)
     montar(destino / "primeiros-ajustes.png", ["painel4", "painel6", "painel7", "painel0"], 2, 724, 550)
     montar(destino / "capa.png", ["capa"], 1, 680, 392, "#0D1117")

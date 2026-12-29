@@ -27,6 +27,7 @@ O modelo de linguagem, o reconhecimento de voz e a fala rodam na sua máquina. A
 | 💻 **Controla o computador** | Abre e fecha programas, sites e pastas; cuida do volume e da música; captura a tela; bloqueia, reinicia e desliga |
 | 🎵 **Toca música** | "Toca Highway to Hell" toca direto no Spotify, sem senha; a ilha mostra a capa e o nome do que está tocando |
 | ⏰ **Avisa na hora** | Alarmes, timers e lembretes, com data e repetição, que tocam, falam e aparecem na ilha |
+| 📅 **Organiza o dia** | No primeiro "bom dia", conta o clima, a agenda, os lembretes, as tarefas e o dólar. Lê e marca no Google Agenda |
 | 💬 **Cuida do WhatsApp** | Manda mensagem por voz, sempre confirmando antes; avisa quando chega uma, lê e sugere a resposta no seu estilo. No Discord, deixa a mensagem pronta |
 | 🧠 **Lembra** | Guarda o que você pede em notas que o Obsidian abre, com um cérebro navegável que liga pessoas, projetos e conversas |
 | 📄 **Lê seus documentos** | `.txt`, `.md`, `.csv`, `.pdf` e `.docx` de Documentos, Área de Trabalho e Downloads |
@@ -174,6 +175,7 @@ Para fechar, clique com o botão direito na ilha e escolha **Fechar assistente**
 | Memória | "Lembra que eu gosto de café sem açúcar", "O que você sabe sobre a Ana?" |
 | Tarefas | "Me lembra de comprar pão", "Quais são as minhas tarefas?" |
 | Lembretes | "Me avisa em 20 minutos", "Me lembra às 18h de ligar pra Ana", "Me lembra todo dia às 8 de tomar o remédio" |
+| Dia e agenda | "Bom dia", "Resumo do dia", "O que eu tenho amanhã?", "Marca dentista na quinta às 15h" |
 | Alarmes e timers | "Me acorda às 7", "Timer de 10 minutos", "Quanto falta pro timer?", "Cancela o alarme" |
 | Pesquisa | "Quem é o presidente da França?" |
 | Arquivos | "Procura nos meus documentos o contrato de aluguel" |
@@ -263,6 +265,14 @@ O Jarvis pode usar o [Claude Code](https://claude.com/claude-code) instalado no 
 - **O que é enviado:** o que você fala ou digita e que o Jarvis não resolve sozinho, com a data e a hora. A cidade vai junto apenas em pesquisas, se a localização estiver ligada e a pergunta falar em "perto" ou "aqui". A memória e o conteúdo dos arquivos só vão se você ligar "Deixar o Claude ler memória e arquivos".
 - Sem Claude, ou se ele falhar, o modelo local e a pesquisa comum continuam funcionando.
 
+### Google Agenda
+
+Usa a conexão que você já tem na conta do Claude: em claude.ai, abra Configurações > Conectores e conecte o Google Agenda. Depois ligue "Usar o Google Agenda" em Configurações > Claude, no Jarvis.
+
+- Para ler, o Claude só recebe a ferramenta de listar eventos; para marcar, só a de criar, e depois do seu "sim". Ele não apaga nem convida ninguém.
+- Os eventos passam pelo Claude e pelo Google, e no computador ficam só na memória do programa, por 10 minutos.
+- Sem hora, o evento é do dia todo; com hora, dura 1 hora. Cada consulta leva uns 9 segundos.
+
 ## WhatsApp, Discord e outros aplicativos (opcional)
 
 ![WhatsApp](docs/whatsapp.png)
@@ -340,6 +350,7 @@ docs/                         imagens
 | `motor.py` / `ouvido.py` | Ollama / transcrição da fala com o Parakeet |
 | `vozes.py` | Kokoro, misturas, Mordomo e Piper |
 | `tocando.py` | O que está tocando, segundo o Windows, e tocar no Spotify |
+| `agenda.py` | Google Agenda, pela conta do Claude |
 | `lembretes.py` | Alarmes, timers e lembretes: entende a hora, guarda e avisa |
 | `whatsapp.py` | Contatos, envio com confirmação e avisos de mensagem |
 | `discord.py` / `janelas.py` | Mensagem pronta no Discord / janelas e teclado do Windows |
@@ -364,6 +375,7 @@ $py = "$env:LOCALAPPDATA\AssistenteVoz\ambiente\Scripts\python.exe"
 & $py testes\testar_novidades.py           # cotações, fontes, música, conversas, cérebro e Claude simulado
 & $py testes\testar_whatsapp.py            # contatos, confirmação e avisos, sem enviar nada
 & $py testes\testar_lembretes.py           # horas, repetição e avisos, sem tocar nada
+& $py testes\testar_agenda.py              # agenda e resumo do dia, simulados
 & $py testes\testar_visual.py              # ondas, cores e ordem dos sons, sem tocar nada
 & $py testes\testar_interface.py            # --imagens refaz as figuras de docs/
 & $py testes\gerar_instalacao.py            # refaz as imagens do instalador, sem instalar nada
@@ -384,6 +396,7 @@ Os testes usam preferências e memória temporárias, e as ações no computador
 - No WhatsApp de verdade, achar a conversa e escrever foi testado; a tecla Enter, só simulada. No Discord, tudo foi testado com o aplicativo simulado.
 - Tocar direto funciona com faixas e com o Spotify instalado. Estilos, playlists e faixas não encontradas abrem uma busca no YouTube.
 - A localização de um computador sem GPS é aproximada; o Jarvis diz a margem de erro.
+- Marcar na agenda e ler eventos foram testados com respostas simuladas; na conta de verdade, só a leitura de dias vazios.
 
 ## Código aberto
 

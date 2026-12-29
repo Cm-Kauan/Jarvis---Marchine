@@ -587,6 +587,128 @@ def _comando_de_lembrete(texto: str) -> tuple | None:
     return None
 
 
+# ---------- agenda do Google e resumo do dia ----------
+def _dia_da_agenda(texto: str) -> date:
+    quando = lembretes.entender(texto)[0] if texto.strip() else None
+    return quando.date() if quando and not re.search(r"\bhoje\b", texto, re.I) else date.today()
+
+
+def _nome_do_dia(dia: date) -> str:
+    falta = (dia - date.today()).days
+    return {0: "hoje", 1: "amanhã"}.get(falta, f"{DIAS[dia.weekday()]}, dia {dia.day}" if 0 < falta < 7 else f"dia {dia:%d/%m}")
+
+
+def ver_agenda(texto: str = ""):
+    import agenda
+
+    dia = _dia_da_agenda(texto)
+    try:
+        lista = agenda.eventos(dia)
+    except agenda.ErroAgenda as erro:
+        return "fala", str(erro)
+    nome = _nome_do_dia(dia)
+    marcados = [l for l in lembretes.todos() if l.hora.date() == dia and l.tipo == "lembrete"]
+    extra = f" E um aviso meu: {_nome_do_lembrete(marcados[0])}, às {marcados[0].hora:%H:%M}." if marcados else ""
+    return "fala", (f"{nome.capitalize()} você tem: {agenda.dizer(lista)}." if lista else f"Não há nada na sua agenda para {nome}.") + extra
+
+
+def marcar_na_agenda(texto: str = ""):
+    quando, titulo, repete = lembretes.entender(texto)
+    if not titulo:
+        return "pergunta", "O que eu marco?", lambda r: tentar(marcar_na_agenda, f"{r} {texto}")
+    if quando is None and not re.search(r"\bhoje\b", texto, re.I):
+        return "pergunta", "Para que dia e hora?", lambda r: ("fala", "Não entendi a data, então não marquei nada.") if lembretes.entender(r)[0] is None else tentar(marcar_na_agenda, f"{texto} {r}")
+    if repete:
+        return "fala", "Eventos que se repetem eu ainda não marco na agenda. Posso criar um lembrete: diga “me lembra”, o dia e a hora."
+    inteiro = not lembretes.tem_hora(texto)
+    if inteiro:
+        dia = quando.date() if quando else date.today()
+        quando, titulo = datetime(dia.year, dia.month, dia.day), re.sub(r"\s*\bhoje\b\s*", " ", titulo, flags=re.I).strip()
+    titulo = titulo[:1].upper() + titulo[1:120]
+    dito = f"{_nome_do_dia(quando.date())}, {'o dia todo' if inteiro else f'das {quando:%H:%M} às {quando + timedelta(hours=1):%H:%M}'}"
+
+    def confirmar(resposta: str):
+        if not _disse_sim(resposta):
+            return "fala", "Tudo bem, não marquei."
+        return tentar(gravar_na_agenda, titulo, quando, inteiro)
+
+    return "pergunta", f"“{titulo}”, {dito}. Posso marcar na sua agenda?", confirmar
+
+
+def gravar_na_agenda(titulo: str, quando: datetime, inteiro: bool):
+    import agenda
+
+    try:
+        certo = agenda.marcar(titulo, quando, inteiro)
+    except agenda.ErroAgenda as erro:
+        return "fala", f"{erro} Confira na agenda se o evento apareceu."
+    return "fala", "Pronto, está na sua agenda." if certo else "Marquei, mas algo pode ter ficado diferente do que você pediu. Confira na agenda."
+
+
+def _comando_de_agenda(texto: str) -> tuple | None:
+    t = re.sub(r"^\W*(?:(?:hey |ei |oi |rei )?jarvis\W+)?(?:por favor\W+)?(?:(?:voc[eê] )?(?:pode|poderia|consegue) )?", "", texto.strip(), flags=re.I).rstrip(" .!?")
+    s = simples(t)
+    if re.fullmatch(r"(?:me (?:da|de|faz|faca|fala) )?(?:o |um )?(?:resumo (?:do|de) (?:meu )?(?:dia|hoje)|briefing)(?: de hoje)?|como (?:esta|vai ser|sera) (?:o )?meu dia(?: hoje)?", s):
+        return _pedido(resumo_do_dia)
+    dia = r"(?:hoje|amanha|depois de amanha|(?:n?[ao] |nes[st][ae] )?(?:proxim[ao] )?(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)(?: feira)?|(?:no )?dia \d+)"
+    if (re.match(rf"(?:o que|que) (?:e que )?(?:eu )?(?:tenho|tem|vou ter)(?: marcado| pra mim| para)* (?:para |pra )?{dia}$", s)
+            or re.match(r"(?:o que|que|quais|qual|tenho|tem|mostr\w+|ver?|l[ei]\w*|como (?:esta|ta)|consult\w+)\b.*\b(?:agenda|compromissos?|eventos? (?:marcad|na agenda))|(?:minha agenda|meus compromissos)", s)):
+        return _pedido(ver_agenda, t)
+    if m := re.match(r"(?:marc|agend|coloc|bot|adicion|cri|p[oõ]e)\w* (.+)$", t, re.I | re.S):
+        resto = re.sub(r"\s*\b(?:na|no|pra|para a?) (?:minha |meu )?(?:agenda|calend[aá]rio)(?: do google)?\b", "", m.group(1), flags=re.I)
+        if resto != m.group(1) or (re.match(r"(?:marc|agend)", t, re.I) and lembretes.entender(resto)[0] is not None):
+            return _pedido(marcar_na_agenda, re.sub(r"^(?:um |uma |o |a )(?:(?:compromisso|evento)(?: de| com)? )?", "", resto.strip(), flags=re.I))
+    return None
+
+
+def resumo_do_dia():
+    """Clima, agenda, lembretes, tarefas e dólar, buscados ao mesmo tempo. O que falhar ou demorar fica de fora."""
+    from concurrent.futures import ThreadPoolExecutor, wait
+
+    pref = preferencias.ler()
+    preferencias.guardar(ultimo_resumo=str(date.today()))
+    buscas = {}
+    if pref["internet"]:
+        if pref["cidade"] or pref["localizacao"]:
+            buscas["clima"] = previsao_do_tempo
+        if pref["agenda"]:
+            buscas["agenda"] = lambda: _agenda_de_hoje()
+        buscas["dolar"] = cotacao
+    achados, fila = {}, ThreadPoolExecutor(3)
+    futuros = {nome: fila.submit(f) for nome, f in buscas.items()}
+    wait(futuros.values(), timeout=15)
+    for nome, futuro in futuros.items():
+        try:
+            tipo, dito = futuro.result(timeout=0)[:2]
+            if tipo == "fala" and not dito.startswith("Não consegui"):
+                achados[nome] = dito
+        except BaseException as erro:
+            print("Resumo do dia:", nome, type(erro).__name__)
+    fila.shutdown(wait=False, cancel_futures=True)
+    agora = datetime.now()
+    partes = [f"{'Bom dia' if agora.hour < 12 else 'Boa tarde' if agora.hour < 18 else 'Boa noite'}! Hoje é {DIAS[agora.weekday()]}, dia {agora.day}."]
+    faltou = " ".join(f"Não consegui ver {n}." for c, n in (("clima", "o clima"), ("agenda", "a agenda")) if c in buscas and c not in achados)
+    partes += [achados[c] for c in ("clima", "agenda") if c in achados] + ([faltou] if faltou else [])
+    marcados = [l for l in lembretes.todos() if l.hora.date() == agora.date()]
+    if marcados:
+        partes.append("Lembretes: " + "; ".join(f"{l.hora:%H:%M}, {_nome_do_lembrete(l)}" for l in marcados[:5]) + ".")
+    if pref["memoria"] and (tarefas := [l.texto for l in memoria.tarefas()]):
+        partes.append(f"Na sua lista: {'; '.join(tarefas[:3])}{f' e mais {len(tarefas) - 3}' if len(tarefas) > 3 else ''}.")
+    if "dolar" in achados:
+        partes.append(achados["dolar"])
+    texto = " ".join(partes)
+    fontes_ = list(dict.fromkeys(f.strip() for f in re.findall(r"Fonte: ([^.]+)\.", texto)))
+    texto = re.sub(r"\s*Fonte: [^.]+\.", "", texto)
+    return "fala", texto + (f" {'Fontes' if len(fontes_) > 1 else 'Fonte'}: {' e '.join(fontes_)}." if fontes_ else "")
+
+
+def _agenda_de_hoje():
+    import agenda
+
+    lista = agenda.eventos(date.today())
+    return "fala", f"Na agenda: {agenda.dizer(lista)}." if lista else "A agenda está livre."
+
+
 # ---------- WhatsApp ----------
 _ESCREVER = (
     "Você transforma um pedido em uma mensagem curta de WhatsApp, em português do Brasil, escrita na primeira pessoa por quem pediu, "
@@ -1070,6 +1192,9 @@ def repetir():
 
 
 def bate_papo(*assunto: str):
+    pref = preferencias.ler()
+    if assunto == ("bom dia",) and pref["resumo_do_dia"] and pref["ultimo_resumo"] != str(date.today()):
+        return tentar(resumo_do_dia)
     return "fala", conversa.resposta(*assunto)
 
 
@@ -1144,7 +1269,7 @@ def entender_pedidos(texto: str) -> list[tuple]:
     """Os pedidos da frase, sem executar nenhum."""
     if (mensagem := _comando_de_mensagem(texto)) is not None:
         return [mensagem]
-    if (achado := _comando_de_lembrete(texto) or _comando_de_memoria(texto)) is not None:
+    if (achado := _comando_de_lembrete(texto) or _comando_de_agenda(texto) or _comando_de_memoria(texto)) is not None:
         return [achado]
     if conversa.pede_repetir(texto):
         return [_pedido(repetir)]
@@ -1322,6 +1447,8 @@ TAREFAS = {
     "lembrar": ("memoria", "Guardando na memória…", "memoria"), "anotar_ideia": ("memoria", "Anotando a ideia…", "memoria"),
     "anotar_diario": ("memoria", "Escrevendo no diário…", "memoria"), "anotar_tarefa": ("memoria", "Anotando a tarefa…", "memoria"),
     "ver_tarefas": ("memoria", "Vendo suas tarefas…", "memoria"), "concluir_tarefa": ("memoria", "Concluindo a tarefa…", "memoria"),
+    "ver_agenda": ("hora", "Vendo a agenda…", "agenda"), "marcar_na_agenda": ("hora", "Preparando o evento…", "agenda"), "gravar_na_agenda": ("hora", "Marcando na agenda…", "agenda"),
+    "resumo_do_dia": ("clima", "Juntando o seu dia…", ""),
     "criar_lembrete": ("hora", "Marcando…", ""), "ver_lembretes": ("hora", "Vendo os lembretes…", ""), "cancelar_lembrete": ("hora", "Cancelando…", ""),
     "consultar_memoria": ("memoria", "Procurando na memória…", "memoria"), "esquecer": ("memoria", "Procurando na memória…", "memoria"),
     "enviar_mensagem": ("mensagem", "Preparando a mensagem…", "whatsapp"), "mandar": ("mensagem", "Enviando pelo WhatsApp…", "whatsapp"),

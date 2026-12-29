@@ -71,6 +71,15 @@ def _limpo(t: str) -> str:
     return "" if simples(t) in ("de", "que", "para", "pra", "e", "eu", "por favor", "isso") else t
 
 
+def _achar_hora(texto: str) -> re.Match | None:
+    return next((m for m in _RELOGIO.finditer(texto) if m.group(1) or m.group(4) or m.group(5) or re.search(r"\dh|[\s\d]h(?:oras?)?\b|:", m.group(0), re.I)
+                 or _SOLTA.match(texto, m.end())), None)
+
+
+def tem_hora(texto: str) -> bool:
+    return _achar_hora(texto) is not None or bool(_DAQUI.search(texto))
+
+
 def entender(texto: str, agora: datetime | None = None, manha: bool = False) -> tuple[datetime | None, str, str]:
     """(quando, o que sobrou da frase, repetição). `manha`: hora solta é a próxima, sem virar tarde (despertador)."""
     agora = agora or datetime.now()
@@ -80,8 +89,7 @@ def entender(texto: str, agora: datetime | None = None, manha: bool = False) -> 
         texto = texto[:m.start()] + " " + texto[m.end():]
     if not repete and (m := _DAQUI.search(texto)):
         return agora + timedelta(seconds=_segundos(m)), _limpo(texto[:m.start()] + " " + texto[m.end():]), ""
-    relogio = next((m for m in _RELOGIO.finditer(texto) if m.group(1) or m.group(4) or m.group(5) or re.search(r"\dh|[\s\d]h(?:oras?)?\b|:", m.group(0), re.I)
-                    or _SOLTA.match(texto, m.end())), None)
+    relogio = _achar_hora(texto)
     hora = minuto = None
     if relogio:
         nome, h, depois, mais, periodo = relogio.groups()

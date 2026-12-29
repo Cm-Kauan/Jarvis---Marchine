@@ -594,6 +594,7 @@ class Painel(QWidget):
         v.addLayout(self._chave("Conversar pelo Claude", "O modelo local só é carregado se ele falhar", "claude"))
         v.addLayout(self._escolha("Modelo", "O melhor gasta mais do seu limite", "claude_modelo", {"rapido": "Rápido", "melhor": "Melhor"}))
         v.addLayout(self._chave("Deixar o Claude ler memória e arquivos", "Desligado, isso fica só no modelo local", "claude_pessoal"))
+        v.addLayout(self._chave("Usar o Google Agenda", "Pela conexão da sua conta do Claude; marcar sempre pede um “sim”", "agenda"))
         self.testar = QPushButton("Testar conexão")
         self.testar.clicked.connect(self._testar_claude)
         v.addWidget(self.testar)
@@ -813,6 +814,7 @@ class Painel(QWidget):
         v.addLayout(self._escolha("Desempenho", "", "desempenho", {"economico": "Econômico", "equilibrado": "Equilibrado", "rapido": "Rápido"}))
         v.addWidget(self._nota("Econômico libera a placa de vídeo após 2 minutos parado e Equilibrado, após 30; depois disso, a primeira "
                                "resposta demora mais. Rápido deixa tudo carregado."))
+        v.addLayout(self._chave("Resumo no primeiro “bom dia”", "Clima, agenda, lembretes, tarefas e dólar", "resumo_do_dia"))
         v.addLayout(self._chave("Sair da frente em tela cheia", "Libera a placa quando há um jogo ou vídeo em tela cheia", "liberar_em_jogos"))
         rever = QPushButton("Ver a apresentação de novo")
         rever.clicked.connect(self.apresentar)

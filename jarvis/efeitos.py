@@ -40,11 +40,17 @@ def tocando() -> bool:
     return time.monotonic() < _ate
 
 
-def tocar(nome: str, esperar: bool = False) -> None:
+def _volume(sempre: bool) -> int:
+    """0 = não tocar. `sempre`, dos alarmes, vale até com os sons desligados ou baixos."""
+    pref = preferencias.ler()
+    volume = pref["volume_sons"] if pref["sons"] else 0
+    return max(60, volume) if sempre else volume
+
+
+def tocar(nome: str, esperar: bool = False, sempre: bool = False) -> None:
     """`esperar` segura quem chamou até o som acabar, para o microfone não o captar."""
     global _atual, _ate, _parar_loop
-    pref = preferencias.ler()
-    if not pref["sons"] or pref["volume_sons"] <= 0:
+    if (volume := _volume(sempre)) <= 0:
         return
     try:
         dados, taxa = carregar(nome)
@@ -57,27 +63,26 @@ def tocar(nome: str, esperar: bool = False) -> None:
                 _parar_loop.set()
                 _parar_loop = None
             _atual, _ate = nome, agora + duracao
-            sd.play(_no_volume(dados, pref["volume_sons"]), taxa)
+            sd.play(_no_volume(dados, volume), taxa)
         if esperar:
             time.sleep(duracao)
     except Exception:
         traceback.print_exc()
 
 
-def repetir(nome: str) -> None:
+def repetir(nome: str, sempre: bool = False) -> None:
     """Toca em repetição até `parar_repeticao`. Chamar de novo não muda nada."""
     global _parar_loop
-    pref = preferencias.ler()
-    if not pref["sons"] or pref["volume_sons"] <= 0:
+    if (volume := _volume(sempre)) <= 0:
         return
     with _trava:
         if _parar_loop is not None:
             return
         _parar_loop = parar = threading.Event()
-    threading.Thread(target=_repetir, args=(nome, parar), daemon=True).start()
+    threading.Thread(target=_repetir, args=(nome, parar, volume), daemon=True).start()
 
 
-def _repetir(nome: str, parar: threading.Event) -> None:
+def _repetir(nome: str, parar: threading.Event, volume: int) -> None:
     try:
         dados, taxa = carregar(nome)
         if parar.wait(max(0.0, _ate - time.monotonic())):  # deixa o som anterior terminar
@@ -85,7 +90,7 @@ def _repetir(nome: str, parar: threading.Event) -> None:
         with _trava:
             if parar.is_set():
                 return
-            sd.play(_no_volume(dados, preferencias.ler()["volume_sons"]), taxa, loop=True)
+            sd.play(_no_volume(dados, volume), taxa, loop=True)
     except Exception:
         traceback.print_exc()
 

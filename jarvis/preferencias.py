@@ -18,6 +18,7 @@ PADRAO = {
     "localizacao": False, "claude": False, "conversas": False,  # só com a escolha da pessoa
     "claude_modelo": "rapido", "claude_pessoal": False, "claude_chat": {},  # claude_pessoal: pode ler memória e arquivos
     "whatsapp": False, "whatsapp_avisos": False, "whatsapp_falar": False, "whatsapp_estilo": "", "discord": False, "avisos_apps": [],  # também só com a escolha da pessoa
+    "interromper": True, "avisos_pc": True, "resumo_do_dia": True, "ultimo_resumo": "", "agenda": False, "ver_tela": False,
     "desempenho": "equilibrado", "liberar_em_jogos": True,
     "tema": "preto", "cor_livre": "", "tamanho": 100, "lado": "centro", "borda": "topo", "opacidade": 100,
     "ilha_minima": False, "animacoes": True, "sons": True, "volume_sons": 100,

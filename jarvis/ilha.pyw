@@ -611,6 +611,7 @@ def main() -> int:
     def iniciar() -> None:  # importa os modelos com a ilha já na tela
         try:
             import ferramentas
+            import lembretes
             import whatsapp
             from assistente import Assistente
         except Exception as erro:
@@ -627,6 +628,7 @@ def main() -> int:
         ilha.assistente = Assistente(ponte.estado.emit, ponte.volume.emit)
         ilha.assistente.start()
         whatsapp.Vigia(ilha.assistente.chegou_mensagem).start()
+        lembretes.Vigia(ilha.assistente.chegou_lembrete).start()
 
     QTimer.singleShot(50, iniciar)
     codigo = app.exec()

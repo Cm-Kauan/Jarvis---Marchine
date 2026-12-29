@@ -26,6 +26,7 @@ import efeitos
 import entender
 import ferramentas
 import fontes
+import lembretes
 import localizacao
 import memoria
 import motor
@@ -199,6 +200,28 @@ class Assistente(threading.Thread):
         else:
             self.parar.wait(5)
 
+    def chegou_lembrete(self, lembrete: lembretes.Lembrete) -> None:
+        """Vem da vigia dos lembretes. Vale até em tela cheia e com o Jarvis pausado: foi a pessoa que marcou."""
+        self.pedidos.put(("avisar_lembrete", (lembrete,)))
+
+    def avisar_lembrete(self, l: lembretes.Lembrete) -> None:
+        self.parar.clear()
+        self.tarefa = "hora"
+        atraso = (lembretes.datetime.now() - l.hora).total_seconds()
+        o_que = l.texto or {"timer": "o tempo acabou", "alarme": "o alarme tocou"}.get(l.tipo, "o seu lembrete")
+        texto = f"Isto era para {lembretes.dizer_quando(l.hora)}: {o_que}." if atraso > 300 else f"Está na hora: {o_que}." if l.texto else f"{o_que[:1].upper()}{o_que[1:]}."
+        self.avisar("mensagem", texto, "hora")
+        if l.tipo == "lembrete" or atraso > 300:
+            efeitos.tocar("aviso", esperar=True, sempre=True)
+        else:  # toca até a pessoa clicar na ilha, por no máximo um minuto
+            efeitos.repetir("aviso", sempre=True)
+            self.parar.wait(60 if l.tipo == "alarme" else 12)
+            efeitos.parar_repeticao()
+        if self.pausado.is_set():  # pausado não fala, mas mostra
+            self.sair.wait(8)
+        elif not self.parar.is_set():
+            self.falar(texto)
+
     def provar_voz(self) -> None:
         self.parar.clear()
         self.tarefa = ""
@@ -319,8 +342,10 @@ class Assistente(threading.Thread):
                     self.avisar("pausado", "")
                     self.descansar()
                     while self.pausado.is_set() and not self.sair.wait(0.2):
-                        pass
-                    continue
+                        if any(nome == "avisar_lembrete" for nome, _ in list(self.pedidos.queue)):
+                            break
+                    else:
+                        continue
                 self.chamar.clear()  # antes do aviso, para não perder um clique rápido
                 self.avisar("dormindo", "")
                 if not self.pedidos.empty():

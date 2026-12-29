@@ -26,6 +26,7 @@ import cotacoes
 import conversa
 import discord
 import entender
+import lembretes
 import localizacao
 import memoria
 import preferencias
@@ -385,7 +386,7 @@ def anotar_diario(texto: str = ""):
 def anotar_tarefa(texto: str = ""):
     if not texto.strip():
         return "pergunta", "Qual é a tarefa?", anotar_tarefa
-    return _guardar(texto, "tarefas", "Coloquei na sua lista. Eu ainda não aviso na hora marcada.")
+    return _guardar(texto, "tarefas", "Coloquei na sua lista de tarefas. Se quiser um aviso, diga também a hora.")
 
 
 def ver_tarefas():
@@ -469,8 +470,8 @@ def _comando_de_memoria(texto: str) -> tuple | None:
         return _pedido(anotar_tarefa, m.group(1))
     if m := casa(r"n[aã]o (?:me )?(?:deixa? eu )?(?:se )?esque[cç][ae]r? (que|de) (.+)"):
         return _pedido(lembrar if simples(m.group(1)) == "que" else anotar_tarefa, m.group(2))
-    if m := casa(r"me lembr[ae]r? (hoje|amanh[aã]|depois de amanh[aã]|(?:na|no) \w+(?:-feira)?|[aà]s? \d[\dh:]*(?: horas)?) (?:de |que )?(.+)"):
-        return _pedido(anotar_tarefa, f"{m.group(2)} ({m.group(1)})")
+    if m := casa(r"me lembr[ae]r? hoje (?:de |que )?(.+)"):
+        return _pedido(anotar_tarefa, f"{m.group(1)} (hoje)")
     if m := casa(r"(?:me )?lembr[ae]r? de (.+)"):
         return None if t.endswith("?") else _pedido(anotar_tarefa, m.group(1))
     if casa(r"(?:(?:quais (?:s[aã]o )?)?(?:as )?minhas tarefas|o que (?:eu )?tenho (?:para|pra|que|de) fazer(?: hoje| agora)?|(?:me )?(?:mostr[ae]|l[eê]|leia) (?:as )?(?:minhas )?tarefas)\??$"):
@@ -494,6 +495,95 @@ def _comando_de_memoria(texto: str) -> tuple | None:
         # Assunto que não está na memória pode ser uma pergunta comum.
         if simples(m.group(1)) == "mim" or not preferencias.ler()["memoria"] or memoria.buscar(m.group(1), 1):
             return _pedido(consultar_memoria, m.group(1))
+    return None
+
+
+# ---------- lembretes com hora ----------
+def criar_lembrete(texto: str = "", tipo: str = "lembrete"):
+    if tipo == "timer":
+        segundos, resto = lembretes.duracao(texto)
+        quando, repete = datetime.now() + timedelta(seconds=segundos) if segundos else None, ""
+    else:
+        quando, resto, repete = lembretes.entender(texto, manha=tipo == "alarme")
+    if quando is None:
+        pergunta = "De quanto tempo?" if tipo == "timer" else "Para que horas?" if tipo == "alarme" else "Quando eu aviso?"
+
+        def completar(resposta: str):
+            segundos_ = lembretes.duracao(resposta)[0] if tipo == "timer" else 0
+            if not segundos_ and lembretes.entender(resposta)[0] is None and lembretes.entender(f"às {resposta}")[0] is None:
+                return "fala", "Não entendi a hora, então não marquei nada."
+            solta = tipo != "timer" and lembretes.entender(resposta)[0] is None  # "7 e meia"
+            return tentar(criar_lembrete, f"{'às ' if solta else ''}{resposta} {resto}".strip(), tipo)
+
+        return "pergunta", pergunta, completar
+    try:
+        lembretes.criar(resto, quando, tipo, repete)
+    except OverflowError:
+        return "fala", "Você já tem lembretes demais. Cancele alguns antes."
+    dito, vezes = lembretes.dizer_quando(quando), lembretes.dizer_repeticao(repete)
+    if tipo == "timer":
+        return "fala", f"Certo, timer até {quando:%H:%M}{f', para {resto}' if resto else ''}."
+    if tipo == "alarme":
+        return "fala", f"Certo, alarme para {dito}{vezes}{f': {resto}' if resto else ''}."
+    return "fala", f"Certo, {dito}{vezes}, eu te aviso{f': {resto}' if resto else ''}."
+
+
+def _nome_do_lembrete(l) -> str:
+    return l.texto or f"o {l.tipo}"
+
+
+def ver_lembretes(tipo: str = ""):
+    lista = [l for l in lembretes.todos() if not tipo or l.tipo == tipo]
+    if not lista:
+        return "fala", f"Você não tem nenhum {tipo or 'lembrete'} marcado."
+    if tipo == "timer":
+        falta = max(0, int((lista[0].hora - datetime.now()).total_seconds()))
+        return "fala", f"Faltam {falta // 60} minutos e {falta % 60} segundos." if falta >= 60 else f"Faltam {falta} segundos."
+    ditos = "; ".join(f"{lembretes.dizer_quando(l.hora)}{lembretes.dizer_repeticao(l.repete)}, {_nome_do_lembrete(l)}" for l in lista[:5])
+    return "fala", f"{ditos[:1].upper()}{ditos[1:]}{f'; e mais {len(lista) - 5}' if len(lista) > 5 else ''}."
+
+
+def cancelar_lembrete(tipo: str = "", texto: str = "", todos: str = ""):
+    lista = [l for l in lembretes.todos() if not tipo or l.tipo == tipo]
+    if todos:
+        lembretes.cancelar(lembretes.todos() if not tipo or tipo == "lembrete" else lista)
+        return "fala", "Pronto, cancelei todos."
+    if procuradas := set(_palavras(texto)):
+        lista = [l for l in lembretes.todos() if procuradas & set(_palavras(l.texto))]
+    if not lista:
+        return "fala", f"Não encontrei esse {tipo or 'lembrete'}."
+    if len(lista) == 1:
+        lembretes.cancelar(lista)
+        return "fala", f"Pronto, cancelei {_nome_do_lembrete(lista[0])}."
+    ditos = "; ".join(f"{_nome_do_lembrete(l)}, {lembretes.dizer_quando(l.hora)}" for l in lista[:5])
+    return "pergunta", f"Qual deles? {ditos}. Ou diga todos.", lambda r: tentar(cancelar_lembrete, tipo, "" if "todos" in simples(r) else r, "sim" if "todos" in simples(r) else "")
+
+
+_TIPOS = {"timer": "timer", "temporizador": "timer", "cronometro": "timer", "alarme": "alarme", "despertador": "alarme", "lembrete": "lembrete"}
+_COISA = r"(timers?|temporizador(?:es)?|cron[oô]metros?|alarmes?|despertador(?:es)?|lembretes?)"
+
+
+def _tipo(palavra: str) -> str:
+    p = simples(palavra)
+    return next(v for k, v in _TIPOS.items() if p.startswith(k))
+
+
+def _comando_de_lembrete(texto: str) -> tuple | None:
+    t = re.sub(r"^\W*(?:(?:hey |ei |oi |rei )?jarvis\W+)?(?:por favor\W+)?(?:(?:eu )?(?:quero|preciso) que (?:voc[eê] )?|(?:voc[eê] )?(?:pode|poderia|consegue) )?", "", texto.strip(), flags=re.I)
+    if re.match(r"(?:o que|como|por ?que|qual (?:o|a) melhor|quem)\b", t, re.I):
+        return None
+    casa = lambda padrao: re.match(padrao, t.rstrip(" .!?"), re.I | re.S)  # noqa: E731
+    if m := casa(rf"(?:cancel|apag|tir|remov|desativ|deslig|par|exclu)\w* (todos |todas )?(?:[oa]s? )?(?:meus? )?{_COISA}(?: (?:d[eao]s?|para|pra|pro) (.+))?$"):
+        return _pedido(cancelar_lembrete, _tipo(m.group(2)), m.group(3) or "", "sim" if m.group(1) else "")
+    if m := casa(rf"(?:quais|que|mostr\w+|list\w+|l[eê]|v[eê]r?|tenho|tem|quantos?)\b.*?\b{_COISA}(?: (?:marcad|ativ)\w+| eu tenho| tenho)*$|quanto (?:tempo )?falta .*?\b{_COISA}$|(?:meus )(lembretes|alarmes)$"):
+        return _pedido(ver_lembretes, "" if (tipo := _tipo(next(filter(None, m.groups())))) == "lembrete" else tipo)
+    if m := casa(rf"(?:(?:me )?(?:coloc|bot|p[oõ]e|cri|program|marc|ativ|ajust|inici|lig|defin|fa[zç]|adicion)\w* )?(?:um |uma |o |novo )*{_COISA}\b(.*)$"):
+        if m.group(2).strip() or re.match(r"(?:coloc|bot|p[oõ]e|cri|program|marc|ativ|ajust|inici|lig|defin|fa[zç]|adicion)", t, re.I):
+            return _pedido(criar_lembrete, m.group(2).strip(), _tipo(m.group(1)))
+    if m := casa(r"(?:me (avis|lembr|acord|cham|despert)\w*|(avis|lembr|acord|cham|despert)\w*[- ]me)\b(?! se\b)(.*)$"):
+        tipo = "alarme" if (m.group(1) or m.group(2)).lower() in ("acord", "despert") else "lembrete"
+        if tipo == "alarme" or lembretes.entender(m.group(3))[0] is not None:
+            return _pedido(criar_lembrete, m.group(3).strip(), tipo)
     return None
 
 
@@ -1054,7 +1144,7 @@ def entender_pedidos(texto: str) -> list[tuple]:
     """Os pedidos da frase, sem executar nenhum."""
     if (mensagem := _comando_de_mensagem(texto)) is not None:
         return [mensagem]
-    if (achado := _comando_de_memoria(texto)) is not None:
+    if (achado := _comando_de_lembrete(texto) or _comando_de_memoria(texto)) is not None:
         return [achado]
     if conversa.pede_repetir(texto):
         return [_pedido(repetir)]
@@ -1232,6 +1322,7 @@ TAREFAS = {
     "lembrar": ("memoria", "Guardando na memória…", "memoria"), "anotar_ideia": ("memoria", "Anotando a ideia…", "memoria"),
     "anotar_diario": ("memoria", "Escrevendo no diário…", "memoria"), "anotar_tarefa": ("memoria", "Anotando a tarefa…", "memoria"),
     "ver_tarefas": ("memoria", "Vendo suas tarefas…", "memoria"), "concluir_tarefa": ("memoria", "Concluindo a tarefa…", "memoria"),
+    "criar_lembrete": ("hora", "Marcando…", ""), "ver_lembretes": ("hora", "Vendo os lembretes…", ""), "cancelar_lembrete": ("hora", "Cancelando…", ""),
     "consultar_memoria": ("memoria", "Procurando na memória…", "memoria"), "esquecer": ("memoria", "Procurando na memória…", "memoria"),
     "enviar_mensagem": ("mensagem", "Preparando a mensagem…", "whatsapp"), "mandar": ("mensagem", "Enviando pelo WhatsApp…", "whatsapp"),
     "enviar_discord": ("mensagem", "Preparando a mensagem…", "discord"), "escrever_no_discord": ("mensagem", "Escrevendo no Discord…", "discord"),

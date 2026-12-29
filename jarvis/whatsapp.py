@@ -153,7 +153,7 @@ def _igual(a: str, b: str) -> bool:
 
 def _mesmo_nome(a: str, b: str) -> bool:
     """Compara com os emojis, que distinguem contatos, mas sem os espaços, que mudam de um lugar para outro da tela."""
-    limpo = lambda t: re.sub(r"[\s\u200b-\u200f\u2060\ufe0f\ufeff\ufffc]", "", t)  # noqa: E731
+    limpo = lambda t: re.sub(r"\((?:você|you)\)$|[\s\u200b-\u200f\u2060\ufe0f\ufeff\ufffc]", "", t.strip())  # noqa: E731
     return bool(limpo(b)) and limpo(a) == limpo(b)
 
 

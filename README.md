@@ -26,7 +26,8 @@ O modelo de linguagem, o reconhecimento de voz e a fala rodam na sua máquina. A
 | 🌦️ **Informa** | Clima, hora, datas, contas, cotações e pesquisas na internet, dizendo a fonte |
 | 💻 **Controla o computador** | Abre e fecha programas, sites e pastas; cuida do volume e da música; captura a tela; bloqueia, reinicia e desliga |
 | 🎵 **Toca música** | "Toca Highway to Hell" toca direto no Spotify, sem senha; a ilha mostra a capa e o nome do que está tocando |
-| 💬 **Cuida do WhatsApp** | Manda mensagem por voz, sempre confirmando antes; avisa quando chega uma, lê e sugere a resposta no seu estilo |
+| ⏰ **Avisa na hora** | Alarmes, timers e lembretes, com data e repetição, que tocam, falam e aparecem na ilha |
+| 💬 **Cuida do WhatsApp** | Manda mensagem por voz, sempre confirmando antes; avisa quando chega uma, lê e sugere a resposta no seu estilo. No Discord, deixa a mensagem pronta |
 | 🧠 **Lembra** | Guarda o que você pede em notas que o Obsidian abre, com um cérebro navegável que liga pessoas, projetos e conversas |
 | 📄 **Lê seus documentos** | `.txt`, `.md`, `.csv`, `.pdf` e `.docx` de Documentos, Área de Trabalho e Downloads |
 | 🔊 **Fala do seu jeito** | 11 opções de voz, todas locais, incluindo uma mistura que você ajusta |
@@ -172,6 +173,8 @@ Para fechar, clique com o botão direito na ilha e escolha **Fechar assistente**
 | Música | "Bota um sonzinho aí", "Toca Djavan" (abre a busca no YouTube), "Próxima música" |
 | Memória | "Lembra que eu gosto de café sem açúcar", "O que você sabe sobre a Ana?" |
 | Tarefas | "Me lembra de comprar pão", "Quais são as minhas tarefas?" |
+| Lembretes | "Me avisa em 20 minutos", "Me lembra às 18h de ligar pra Ana", "Me lembra todo dia às 8 de tomar o remédio" |
+| Alarmes e timers | "Me acorda às 7", "Timer de 10 minutos", "Quanto falta pro timer?", "Cancela o alarme" |
 | Pesquisa | "Quem é o presidente da França?" |
 | Arquivos | "Procura nos meus documentos o contrato de aluguel" |
 | Computador | "Tira um print da tela", "Bloqueia o computador" |
@@ -180,6 +183,10 @@ Para fechar, clique com o botão direito na ilha e escolha **Fechar assistente**
 Para encerrar, diga "só isso" ou "tchau". Se ficar em silêncio, ele também encerra.
 
 ![Configurações](docs/configuracoes.png)
+
+### Lembretes
+
+O alarme toca mesmo com os sons desligados, com o Jarvis pausado ou com um jogo em tela cheia; um clique na ilha o faz parar. O Jarvis precisa estar aberto: se o computador estava desligado ou dormindo na hora, ele avisa assim que voltar. Sem hora ("me lembra amanhã de…"), o aviso é às 9h. Fica tudo em `%LOCALAPPDATA%\AssistenteVoz\lembretes.json`.
 
 ## Problemas comuns
 
@@ -218,7 +225,7 @@ A memória é uma pasta de notas Markdown, por padrão `Documentos\Jarvis`. O Ob
 | "Lembra que minha irmã se chama Ana e mora em Recife" | Cria `Pessoas/Ana.md` |
 | "Lembra que meu projeto Horta começa em março" | Cria `Projetos/Horta.md` |
 | "Anota uma ideia: …" / "Escreve no diário que …" | `Ideias.md` / `Diário/` com a data |
-| "Me lembra de comprar pão" / "Quais são as minhas tarefas?" | Lista em `Tarefas.md`, ainda sem aviso por horário |
+| "Me lembra de comprar pão" / "Quais são as minhas tarefas?" | Lista em `Tarefas.md`. Dizendo a hora, vira um lembrete, com aviso |
 | "O que você sabe sobre a Ana?" | Responde com o que está guardado |
 | "Esquece que …" | Pede confirmação e move para `Arquivo/` |
 
@@ -256,24 +263,27 @@ O Jarvis pode usar o [Claude Code](https://claude.com/claude-code) instalado no 
 - **O que é enviado:** o que você fala ou digita e que o Jarvis não resolve sozinho, com a data e a hora. A cidade vai junto apenas em pesquisas, se a localização estiver ligada e a pergunta falar em "perto" ou "aqui". A memória e o conteúdo dos arquivos só vão se você ligar "Deixar o Claude ler memória e arquivos".
 - Sem Claude, ou se ele falhar, o modelo local e a pesquisa comum continuam funcionando.
 
-## WhatsApp (opcional)
+## WhatsApp, Discord e outros aplicativos (opcional)
 
 ![WhatsApp](docs/whatsapp.png)
 
 1. Instale o WhatsApp da Microsoft Store e entre na sua conta.
-2. Em Configurações > WhatsApp, ligue "Usar o WhatsApp" e importe a agenda do celular ou do Google, em `.vcf` ou `.csv`. Também dá para dizer "salva o contato Ana, 11 91234 5678".
+2. Em Configurações > Aplicativos, ligue "Usar o WhatsApp". O Jarvis acha a pessoa pelo nome nas suas conversas. Se preferir pelo número, importe a agenda em `.vcf` ou `.csv`, ou diga "salva o contato Ana, 11 91234 5678".
 
 | Diga | O que acontece |
 |---|---|
 | "Manda mensagem pro Gabriel perguntando se ele vem hoje" | Escreve "Você vem hoje?", mostra e pergunta se pode mandar |
 | "Manda mensagem pro Gabriel" | Se houver mais de um, pergunta qual; depois, o que mandar |
 | "Muda para…" / "Não" | Troca o texto e confirma de novo / não manda |
-| "Lê minhas mensagens" | Lê as que chegaram desde que o Jarvis abriu |
+| "Lê minhas mensagens" | Lê as que você ainda não abriu |
+| "Manda oi pro Gabriel no Discord" | Abre a conversa e escreve; o Enter é seu |
 | "Responde a Ana que eu já vou" | Prepara a resposta e confirma |
 | "O que eu respondo?" | O Claude sugere uma resposta no seu estilo, e você confirma |
 
-- **Nada sai sem o seu "sim".** O Jarvis abre a conversa pelo número e só aperta Enter se o campo tiver exatamente o texto confirmado. Na dúvida, deixa a mensagem escrita e avisa.
+- **Nada sai sem o seu "sim".** O Jarvis só aperta Enter se a conversa aberta for a da pessoa certa e o campo tiver exatamente o texto confirmado. Na dúvida, deixa a mensagem escrita e avisa.
 - Usa o aplicativo oficial e os avisos do Windows, e não programas que imitam o WhatsApp, que podem levar ao bloqueio da conta. Por isso o WhatsApp aparece na tela na hora de enviar, e o computador precisa estar desbloqueado.
+- No Discord ele não aperta Enter: o programa não deixa conferir qual conversa está aberta, e as regras do Discord proíbem contas controladas por programas.
+- **Avisos de outros aplicativos** são escolhidos um a um, e todos começam desligados. Bancos, carteiras, gerenciadores de senhas e autenticadores nunca entram, e mensagens que parecem trazer senha ou código não são lidas em voz alta.
 - As mensagens recebidas ficam só na memória do programa. Os contatos ficam em `%LOCALAPPDATA%\AssistenteVoz\contatos.json`, em texto comum.
 - O Claude recebe a mensagem que chegou só quando você pede uma sugestão. Em pedidos como "avisa que…", recebe o que você quer dizer, sem o nome do contato.
 
@@ -330,7 +340,9 @@ docs/                         imagens
 | `motor.py` / `ouvido.py` | Ollama / transcrição da fala com o Parakeet |
 | `vozes.py` | Kokoro, misturas, Mordomo e Piper |
 | `tocando.py` | O que está tocando, segundo o Windows, e tocar no Spotify |
+| `lembretes.py` | Alarmes, timers e lembretes: entende a hora, guarda e avisa |
 | `whatsapp.py` | Contatos, envio com confirmação e avisos de mensagem |
+| `discord.py` / `janelas.py` | Mensagem pronta no Discord / janelas e teclado do Windows |
 | `cotacoes.py` / `localizacao.py` / `claude.py` | Moedas / posição do Windows / Claude |
 | `fontes.py` | Confere os números e escolhe a fonte |
 | `desempenho.py` | Uso do processador e da placa de vídeo |
@@ -351,6 +363,7 @@ $py = "$env:LOCALAPPDATA\AssistenteVoz\ambiente\Scripts\python.exe"
 & $py testes\testar_palmas.py
 & $py testes\testar_novidades.py           # cotações, fontes, música, conversas, cérebro e Claude simulado
 & $py testes\testar_whatsapp.py            # contatos, confirmação e avisos, sem enviar nada
+& $py testes\testar_lembretes.py           # horas, repetição e avisos, sem tocar nada
 & $py testes\testar_visual.py              # ondas, cores e ordem dos sons, sem tocar nada
 & $py testes\testar_interface.py            # --imagens refaz as figuras de docs/
 & $py testes\gerar_instalacao.py            # refaz as imagens do instalador, sem instalar nada
@@ -368,7 +381,7 @@ Os testes usam preferências e memória temporárias, e as ações no computador
 - "Hey Jarvis" precisa do H soprado, quase "rei Jarvis".
 - Headsets com redução de ruído podem abafar as palmas. Use "Calibrar palmas".
 - Na RX 580, o modelo às vezes devolveu texto sem sentido ou erro 500, e uma vez ficou cerca de 2 minutos parado antes de responder. Há uma proteção em `assistente.py`, mas a causa não foi confirmada.
-- O envio pelo WhatsApp foi testado com o aplicativo simulado; falta confirmar com uma mensagem de verdade.
+- No WhatsApp de verdade, achar a conversa e escrever foi testado; a tecla Enter, só simulada. No Discord, tudo foi testado com o aplicativo simulado.
 - Tocar direto funciona com faixas e com o Spotify instalado. Estilos, playlists e faixas não encontradas abrem uma busca no YouTube.
 - A localização de um computador sem GPS é aproximada; o Jarvis diz a margem de erro.
 

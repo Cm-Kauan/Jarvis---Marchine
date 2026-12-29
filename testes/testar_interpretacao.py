@@ -80,7 +80,7 @@ CASOS = [
     ("desliga o som", "volume", "mudo"), ("desliga a luz", "nao_sei_fazer"), ("aumenta o brilho da tela", "nao_sei_fazer"), ("manda mensagem pra Ana", "enviar_mensagem", "Ana", "", ""), ("reinicia", "computador"),
     ("quanto é 15% de 200", "calcular", "30.0"), ("quanto é 7 vezes 8", "calcular", "56.0"), ("quanto é 2 + 3 x 4", "calcular", "14.0"), ("1.500 dividido por 4", "calcular", "375.0"), ("quanto é 10 dividido por 0", None),
     ("anota comprar leite", "anotar_tarefa", "comprar leite"), ("minhas tarefas", "ver_tarefas"), ("o que eu tenho que fazer hoje?", "ver_tarefas"), ("onde está meu currículo", "procurar_arquivos", "curriculo"),
-    ("qual o maior país do mundo", WEB), ("quantos anos tem o Lula", WEB), ("me lembra amanhã de pagar a conta de luz", "anotar_tarefa", "pagar a conta de luz (amanhã)"),
+    ("qual o maior país do mundo", WEB), ("quantos anos tem o Lula", WEB), ("me lembra amanhã de pagar a conta de luz", "criar_lembrete", "amanhã de pagar a conta de luz", "lembrete"),
     ("traduz bom dia para inglês", None), ("como faz bolo de cenoura", None), ("bom dia", PAPO, "bom dia"), ("é isso aí", None), ("esquece", PAPO, "deixa"), ("abre", None), ("me manda uma piada", PAPO, "piada"),
     # terceira leva
     ("clima em Ubatuba no feriado", CLIMA, "ubatuba", "feriado"), ("previsão pra amanhã de manhã em Osasco", CLIMA, "osasco", "amanha"), ("clima em Lisboa Portugal", CLIMA, "lisboa portugal", "hoje"),

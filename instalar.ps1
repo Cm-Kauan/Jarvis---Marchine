@@ -17,7 +17,7 @@ $ambiente = Join-Path $dados 'ambiente'
 $py = Join-Path $ambiente 'Scripts\python.exe'
 $modelo = 'qwen3.5:4b'
 # A mesma regra de jarvis/preferencias.py
-$pasta = if ($env:JARVIS_MODELOS) { $env:JARVIS_MODELOS } elseif (Test-Path 'D:\OpenJarvis') { 'D:\OpenJarvis' } else { Join-Path $dados 'modelos' }
+$pasta = if ($env:JARVIS_MODELOS) { $env:JARVIS_MODELOS } elseif (Test-Path 'E:\OpenJarvis') { 'E:\OpenJarvis' } elseif (Test-Path 'D:\OpenJarvis') { 'D:\OpenJarvis' } else { Join-Path $dados 'modelos' }
 # O que já está na pasta de dados, que costuma ser o SSD, vale antes do que está em $pasta
 function Get-PastaModelo([string]$nome) {
     $noSsd = Join-Path $dados "modelos\$nome"

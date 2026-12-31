@@ -137,7 +137,7 @@ ollama pull qwen3.5:4b
 <details>
 <summary>Onde ficam os arquivos e como mudar a pasta dos modelos</summary>
 
-Os modelos de voz vão para `%LOCALAPPDATA%\AssistenteVoz\modelos` ou para `D:\OpenJarvis`, se essa pasta existir. O modelo que já estiver na primeira pasta é usado antes, então basta copiar para ela as pastas `parakeet` e `kokoro` para levá-las ao SSD. Para escolher outro lugar, defina a variável `JARVIS_MODELOS` antes de instalar. Se puder, deixe os modelos em um SSD: de um HD antigo, a primeira resposta pode levar mais de um minuto.
+Os modelos de voz vão para `%LOCALAPPDATA%\AssistenteVoz\modelos` ou para `E:\OpenJarvis` ou `D:\OpenJarvis`, a primeira que existir. O modelo que já estiver na primeira pasta é usado antes, então basta copiar para ela as pastas `parakeet` e `kokoro` para levá-las ao SSD. Para escolher outro lugar, defina a variável `JARVIS_MODELOS` antes de instalar. Se puder, deixe os modelos em um SSD: de um HD antigo, a primeira resposta pode levar mais de um minuto.
 
 O `Jarvis.exe` é compilado no seu computador a partir de `jarvis/Jarvis.cs` e não é assinado.
 

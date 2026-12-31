@@ -10,6 +10,7 @@ from pathlib import Path
 DADOS = Path(os.environ["LOCALAPPDATA"]) / "AssistenteVoz"
 ARQUIVO = DADOS / "preferencias.json"
 NO_SSD = DADOS / "modelos"
+OUTROS_DISCOS = (Path(r"E:\OpenJarvis"), Path(r"D:\OpenJarvis"))  # a primeira que existir
 
 PADRAO = {
     "voz": "pf_dora", "velocidade": 1.0, "tom": 1.0,
@@ -33,11 +34,10 @@ _trava = threading.Lock()
 
 
 def pasta_modelos() -> Path:
-    """JARVIS_MODELOS, senão D:\\OpenJarvis se existir, senão a pasta de dados."""
+    """JARVIS_MODELOS, senão a primeira de OUTROS_DISCOS que existir, senão a pasta de dados."""
     if escolhida := os.environ.get("JARVIS_MODELOS"):
         return Path(escolhida)
-    no_d = Path(r"D:\OpenJarvis")
-    return no_d if no_d.exists() else DADOS / "modelos"
+    return next((p for p in OUTROS_DISCOS if p.is_dir()), NO_SSD)
 
 
 def pasta_modelo(nome: str) -> Path:
